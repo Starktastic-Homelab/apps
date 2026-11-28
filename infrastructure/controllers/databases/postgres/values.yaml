@@ -41,8 +41,9 @@ primary:
       # Page cache counts against the cgroup limit, so usage sat pinned at
       # ~490Mi/512Mi (96%) for days and OOMKilled on any allocation spike,
       # taking every dependent app down with it. Retune if usage_bytes
-      # (not working_set) again approaches the limit.
-      memory: 1Gi
+      # (not working_set) again approaches the limit. Raised to 2Gi with
+      # max_connections = 300 below.
+      memory: 2Gi
   persistence:
     existingClaim: postgres-data-block
     enabled: true
@@ -101,15 +102,17 @@ primary:
           mountPath: /retained-startup
           readOnly: true
   extendedConfiguration: |
-    # Peak observed usage is ~35 connections. 200 was never reachable within
-    # the memory limit: worst case is max_connections x work_mem (4MB) of
-    # sort/hash memory on top of shared_buffers, i.e. 800MB against a 1Gi cap.
-    # 100 keeps >2x headroom over real usage while halving that exposure.
-    max_connections = 100
+    # One app can fill this for everyone: on 2026-11-29 a Bazarr translation
+    # burst left 31 idle connections open, the server hit 100 and Authentik
+    # (and every login behind it) went down. Normal load is ~70. An idle
+    # backend costs only a few MB; the worst case is max_connections x
+    # work_mem (4MB) of sort/hash memory on top of shared_buffers, about
+    # 1.3GB, which the 2Gi limit above covers.
+    max_connections = 300
     # Planner hint only, allocates nothing, but it was inherited as 4GB - 8x
     # the container's entire limit - so the planner assumed everything was
     # cached and under-costed index scans. Keep this ~50% of the memory limit.
-    effective_cache_size = 512MB
+    effective_cache_size = 1GB
   podSecurityContext:
     fsGroup: null
     enabled: true

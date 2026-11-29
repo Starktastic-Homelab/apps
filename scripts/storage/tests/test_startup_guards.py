@@ -262,6 +262,28 @@ class Wiring(unittest.TestCase):
         self.assertTrue(seen)
         self.assertEqual(len(digests), 1, digests)  # every guard on one python digest
 
+    def test_only_the_guard_init_mounts_its_claim(self):
+        # The reverse source gate (migrate_volume.py render_gate) needs exactly one init container on the claim.
+        # shortcut: app-template advancedMounts form only; operator and Bitnami templates are checked live by render.
+        checked = 0
+        for d, _, values in apps():
+            for ctrl, spec in (values.get("controllers") or {}).items():
+                inits = spec.get("initContainers") or {}
+                for init, c in inits.items():
+                    command = c.get("command") or []
+                    if "/retained-startup/guard.py" not in command:
+                        continue
+                    root = command[5]
+                    for name, entry in (values.get("persistence") or {}).items():
+                        per = (entry.get("advancedMounts") or {}).get(ctrl) or {}
+                        if not any(m["path"] == root for m in per.get(init) or []):
+                            continue
+                        checked += 1
+                        with self.subTest(app=d.name, claim=name):
+                            self.assertFalse(entry.get("globalMounts"))
+                            self.assertEqual(sorted(n for n in per if n in inits and n != init), [])
+        self.assertTrue(checked)
+
     def test_template_namespaces_are_the_consumers(self):
         self.assertEqual(sorted(template_namespaces()), sorted({ns for _, ns, *_ in guards()}))
 

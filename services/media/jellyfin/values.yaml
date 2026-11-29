@@ -122,8 +122,6 @@ persistence:
       main:
         main:
           - path: /config
-        disposable-dirs:
-          - path: /config
         retained-state:
           - path: /retained
             readOnly: true
@@ -143,8 +141,6 @@ persistence:
     advancedMounts:
       main:
         main:
-          - path: /data
-        disposable-dirs:
           - path: /data
   disposable:
     enabled: true

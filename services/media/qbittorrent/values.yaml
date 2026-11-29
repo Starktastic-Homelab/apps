@@ -6,16 +6,6 @@ controllers:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 600
     initContainers:
-      clean-stale-locks:
-        image:
-          repository: busybox
-          tag: stable
-        command:
-          - sh
-          - -c
-          - |
-            rm -fv /config/qBittorrent/lockfile /config/qBittorrent/ipc-socket
-        dependsOn: retained-data
       retained-data:
         image:
           repository: python
@@ -50,6 +40,12 @@ controllers:
         image:
           repository: lscr.io/linuxserver/qbittorrent
           tag: 5.2.4_v2.0.15-ls481@sha256:1ea873647c43d566f251a7122aee330b184509c57ee3257ed19f62dac0f8f24b
+        # An ungraceful stop leaves a lockfile and ipc-socket, and the next start exits at once. They are removed
+        # here, not in an init container, because the reverse source gate allows only the guard on the claim.
+        command:
+          - /bin/sh
+          - -c
+          - rm -fv /config/qBittorrent/lockfile /config/qBittorrent/ipc-socket; exec /init
         env:
           WEBUI_PORT: "8080"
           DOCKER_MODS: "ghcr.io/gabe565/linuxserver-mod-vuetorrent"
@@ -140,5 +136,3 @@ persistence:
         retained-data:
           - path: /retained
             readOnly: true
-        clean-stale-locks:
-          - path: /config

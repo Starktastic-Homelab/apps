@@ -322,13 +322,13 @@ class BindingTests(unittest.TestCase):
         spec = values[part][f'{part}Spec']
         storage = spec['storageSpec' if part == 'prometheus' else 'storage']
         vct = storage['volumeClaimTemplate']
-        old = vct['metadata']['name']
         vct['metadata']['name'] = f'{part}-iscsi'
         vct['spec'].update(volumeName=part, storageClassName='')
         if not volume:
             del vct['spec']['volumeName']
-        if guard:
-            named(named(spec['initContainers'], 'retained-state')['volumeMounts'], old)['name'] = f'{part}-iscsi'
+        # The guard's /data mount, whether the real file is before or after this part's switch.
+        mount = next(m for m in named(spec['initContainers'], 'retained-state')['volumeMounts'] if m['mountPath'] == '/data')
+        mount['name'] = f'{part}-iscsi' if guard else f'{part}-data-block'
         return {rel: (real(f'{rel}/app.yaml'), values)}
 
     def test_flag_without_copied_marker_fails(self):

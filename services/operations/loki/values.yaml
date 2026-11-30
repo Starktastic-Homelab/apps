@@ -82,7 +82,7 @@ singleBinary:
   extraVolumes:
     - name: retained-data
       persistentVolumeClaim:
-        claimName: loki-data-block
+        claimName: loki-iscsi
     - name: retained-startup
       configMap:
         name: retained-startup-guard

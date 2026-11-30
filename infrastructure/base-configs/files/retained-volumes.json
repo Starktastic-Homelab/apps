@@ -41,7 +41,8 @@
     "claim": "karakeep-meilisearch-iscsi",
     "size": "4Gi",
     "class": "regenerable",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-11-30"
   },
   {
     "id": "prometheus",

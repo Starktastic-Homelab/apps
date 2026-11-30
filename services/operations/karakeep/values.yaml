@@ -193,7 +193,7 @@ persistence:
             readOnly: true
     globalMounts: []
   meilisearch:
-    existingClaim: karakeep-meilisearch-block
+    existingClaim: karakeep-meilisearch-iscsi
     advancedMounts:
       main:
         meilisearch:

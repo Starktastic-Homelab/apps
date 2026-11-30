@@ -114,7 +114,7 @@ controllers:
     revisionHistoryLimit: 10
 persistence:
   data:
-    existingClaim: tempo-data-block
+    existingClaim: tempo-iscsi
     advancedMounts:
       main:
         retained-state:

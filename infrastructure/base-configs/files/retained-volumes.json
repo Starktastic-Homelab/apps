@@ -23,7 +23,8 @@
     "claim": "loki-iscsi",
     "size": "10Gi",
     "class": "regenerable",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-11-30"
   },
   {
     "id": "karakeep-data",

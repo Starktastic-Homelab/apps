@@ -32,7 +32,8 @@
     "claim": "karakeep-data-iscsi",
     "size": "4Gi",
     "class": "retained",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-11-30"
   },
   {
     "id": "karakeep-meilisearch",

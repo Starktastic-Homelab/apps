@@ -157,7 +157,7 @@ alertmanager:
             cpu: 100m
             memory: 64Mi
         volumeMounts:
-          - name: alertmanager-data-block
+          - name: alertmanager-iscsi
             mountPath: /data
             readOnly: true
           - name: retained-startup
@@ -171,17 +171,17 @@ alertmanager:
     storage:
       volumeClaimTemplate:
         metadata:
-          name: alertmanager-data-block
+          name: alertmanager-iscsi
           annotations:
             argocd.argoproj.io/sync-options: Prune=false,Delete=false
         spec:
-          storageClassName: proxmox-retained
+          storageClassName: ""
           accessModes:
             - ReadWriteOncePod
           resources:
             requests:
               storage: 2Gi
-          volumeName: alertmanager-data-block
+          volumeName: alertmanager
     # Mounted at /etc/alertmanager/secrets/alertmanager-healthchecks/ for the Watchdog receiver's url_file.
     secrets:
       - alertmanager-healthchecks

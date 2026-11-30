@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "id": "tempo",
+    "namespace": "monitoring",
+    "claim": "tempo-iscsi",
+    "size": "5Gi",
+    "class": "regenerable",
+    "origin": "migrated"
+  }
+]

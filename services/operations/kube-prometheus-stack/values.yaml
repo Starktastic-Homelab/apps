@@ -74,7 +74,7 @@ prometheus:
             cpu: 100m
             memory: 64Mi
         volumeMounts:
-          - name: prometheus-data-block
+          - name: prometheus-iscsi
             mountPath: /data
             readOnly: true
           - name: retained-startup
@@ -88,17 +88,17 @@ prometheus:
     storageSpec:
       volumeClaimTemplate:
         metadata:
-          name: prometheus-data-block
+          name: prometheus-iscsi
           annotations:
             argocd.argoproj.io/sync-options: Prune=false,Delete=false
         spec:
-          storageClassName: proxmox-retained
+          storageClassName: ""
           accessModes:
             - ReadWriteOncePod
           resources:
             requests:
               storage: 16Gi
-          volumeName: prometheus-data-block
+          volumeName: prometheus
     image:
       sha: 9764044e09eb2c9e1abdb12d0f0188d4efb7384b0262d3c080f0fc59045c89ba
       registry: quay.io

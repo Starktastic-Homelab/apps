@@ -352,9 +352,10 @@ class BindingTests(unittest.TestCase):
                 self.assertTrue(any('init container' in x for x in errors), errors)
 
     def test_claim_reuses_static_pvc_fails(self):
-        e = self.bindings([entry('tempo', namespace='monitoring', claim='tempo-data-block')], {},
-                          ['infrastructure/base-configs/templates/monitoring-block-storage/tempo-bindings.yaml'])
-        self.assertTrue(any('tempo-data-block' in x and 'static' in x for x in e), e)
+        # shortcut: postgres is the last row to migrate (ADR 0017 wave 6); its cutover must pick another fixture.
+        e = self.bindings([entry('postgres', namespace='databases', claim='postgres-data-block')], {},
+                          ['infrastructure/base-configs/templates/postgres-block-storage/pvc.yaml'])
+        self.assertTrue(any('postgres-data-block' in x and 'static' in x for x in e), e)
         with tempfile.TemporaryDirectory() as d:  # no metadata.namespace: matched on name alone
             dump(Path(d, 'services/x/y/manifests/pvc.yaml'), {'kind': 'PersistentVolumeClaim', 'metadata': {'name': 'c'}})
             e = chk.check_bindings([entry('c', namespace='anywhere', claim='c')], Path(d))

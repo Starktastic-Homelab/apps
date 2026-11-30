@@ -183,7 +183,7 @@ persistence:
   config:
     enabled: false
   data:
-    existingClaim: karakeep-data-block
+    existingClaim: karakeep-data-iscsi
     advancedMounts:
       main:
         main:

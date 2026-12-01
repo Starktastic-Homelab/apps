@@ -1,21 +1,22 @@
 # Autobrr retained configuration
 
-Autobrr keeps SQLite and its private `config.toml` together on retained Proxmox CSI.
+Autobrr keeps SQLite and its private `config.toml` together on a retained iSCSI
+volume served by the storage VM ([ADR 0017](../../../docs/adr/0017-retained-block-storage-vm-iscsi.md)).
 The image, Authentik/OIDC settings and session secret remain unchanged. Shared
 media and downloads remain on NFS.
 
 | Resource | Binding |
 | --- | --- |
-| Claim | `media/autobrr-config-block`, 1Gi, ReadWriteOncePod |
-| Volume | `autobrr-config-block`, ext4, Retain |
-| Image | `k3s-block:9999/vm-9999-autobrr.raw` |
-| CSI handle | `homelab//k3s-block/9999/vm-9999-autobrr.raw` |
+| Claim | `media/autobrr-iscsi`, 1Gi, ReadWriteOncePod |
+| Volume | PV `autobrr`, `org.democratic-csi.node-manual`, ext4, Retain |
+| Backing | LV `autobrr` on the storage VM, target `iqn.2026-11.net.starktastic.storage:autobrr` |
+| Declared by | entry `autobrr` in `infrastructure/base-configs/files/retained-volumes.json` |
 | Placement | One replica, Recreate, healthy k3s worker |
 
-Owner9999 is reserved outside the VM lifecycle and must remain unused as a VM.
-The static PV/PVC survive fresh Kubernetes metadata through Git; the image stays
-on the NAS during VM replacement. The established Ansible VM-retirement fencing
-and coupled worker replacement when the control plane is replaced remain required.
+The data moved from Proxmox CSI to the storage VM on 2026-12-01 (#1774). The PV and
+PVC are rendered from the retained inventory, so they survive a cluster rebuild through
+Git. The old Proxmox CSI binding `autobrr-config-block` was removed (#1780); its image
+`k3s-block:9999/vm-9999-autobrr.raw` is kept unchanged as a rollback copy.
 
 The read-only startup init container runs the generic marker guard (`infrastructure/base-configs/files/retained-startup/guard.py`, ConfigMap `retained-startup-guard`) as
 `autobrr /config config`: `/config/.homelab-autobrr-config` must be a regular file
@@ -33,7 +34,7 @@ Filebrowser's writable parent-directory access and the NFS provisioner were
 stopped during the cold copy. The old `media/autobrr` NFS source, its Pod
 admission hold and the cold backup were
 [retired on 2026-11-16](../../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16);
-recover from the CSI image and its backups, never from an old SQLite copy.
+recover from the retained volume and its backups, never from an old SQLite copy.
 
 PostgreSQL enrollment remains available but unused by Autobrr. The pinned stock
 release path saves each matching release before running actions; a database

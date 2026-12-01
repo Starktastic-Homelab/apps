@@ -1,8 +1,11 @@
 # Filebrowser private-state migration
 
-Status: migration complete (#1313, #1314, #1315). Filebrowser runs on the retained
-claim `operations/filebrowser-data-block`, image
-`homelab//k3s-block/9999/vm-9999-filebrowser.raw`. The old local source
+Status: migration complete (#1313, #1314, #1315). Since 2026-12-01 Filebrowser runs on
+the retained claim `operations/filebrowser-iscsi`, an iSCSI volume on the storage VM
+([ADR 0017](../adr/0017-retained-block-storage-vm-iscsi.md), #1779). The Proxmox CSI
+claim `operations/filebrowser-data-block` that this migration created was removed
+(#1780); its image `homelab//k3s-block/9999/vm-9999-filebrowser.raw` is kept unchanged
+as a rollback copy. The old local source
 `operations/filebrowser-data-pvc` lived on VM200, which the 2026-11-05 rebuild
 (terraform#236) destroyed, so that claim and its `filebrowser-storage-hold` guard
 were removed from Git. Their live objects keep `Prune=false,Delete=false`: delete
@@ -12,7 +15,8 @@ storage migration as it was planned and run.
 ## Filebrowser 2 database
 
 Filebrowser 2 (`gtstef/filebrowser` 2.0.2, #1319) runs on SQLite:
-`/home/filebrowser/data/database.sqlite` on the retained claim. Its first start on
+`/home/filebrowser/data/database.sqlite` on the retained claim (copied byte for byte to
+the storage VM on 2026-12-01). Its first start on
 2026-11-06 imported the v1 Bolt database (signing key, 1 user, 0 shares, 0 access
 rules, 11 groups, 0 API tokens). The config no longer sets
 `server.database.migrateFrom`, so a lost `database.sqlite` starts empty instead of

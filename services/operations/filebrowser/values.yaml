@@ -101,7 +101,7 @@ persistence:
           - path: /config
             readOnly: true
   data:
-    existingClaim: filebrowser-data-block
+    existingClaim: filebrowser-iscsi
     globalMounts: []
     advancedMounts:
       main:

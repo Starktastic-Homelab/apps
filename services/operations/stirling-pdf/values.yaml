@@ -87,7 +87,7 @@ persistence:
             readOnly: true
   retained-config:
     enabled: true
-    existingClaim: stirling-pdf-config-block
+    existingClaim: stirling-pdf-config-iscsi
     globalMounts: []
     advancedMounts:
       main:

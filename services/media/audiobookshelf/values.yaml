@@ -76,7 +76,7 @@ persistence:
         main:
           - path: /data
   retained-config:
-    existingClaim: audiobookshelf-config-block
+    existingClaim: audiobookshelf-iscsi
     globalMounts: []
     advancedMounts:
       main:

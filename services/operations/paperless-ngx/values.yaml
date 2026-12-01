@@ -108,7 +108,7 @@ service:
         port: 8000
 persistence:
   data:
-    existingClaim: paperless-data-block
+    existingClaim: paperless-data-iscsi
     globalMounts: []
     advancedMounts:
       main:

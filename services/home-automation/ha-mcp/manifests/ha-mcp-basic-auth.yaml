@@ -1,0 +1,13 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: ha-mcp-basic-auth
+  namespace: home-automation
+spec:
+  encryptedData:
+    users: AgCOH6+wI+ZRK7Hg5bp9DYqCdHl9boiWHzC3yw8hXPq/8QJFKJ0iruPGPt9Lz00gRIIWK2mYievkgrRXdpxsJneA3Na8v8WICYFDkNdNAyYsyUN86ngy0q7KPt6kEoSl195a3Zn72f7QaAY5PmDu0LVmTB5AMsYJXZ7GIrSON9kncfiLhvJ6IX2kMLyTV8CJlvubZngbogg+iz8KaBwlHsr5QxV5sETXKV3s4NJWBWx3DDYeUZOawW4XkWOpYjSFzbGOUmZe0i2MqZFRZKYg4pL6qe5RfGFu9A8jHNXAjs0ElR/nPCxGi+kmjB+KHD4W5W6cGICT92m0FWiJ8zRvAoKnp0mwcG3wsU0ptZTkED2f9HvjzhzqVAiSn/3RESta+yimFH3rolNP/ghVq/3ni8p3enlolQm3kKVQ9FHc2A2tXyqqJulBQlurfRfFtvOrhYyMhKkzXhL/5HutotOIPJi+LlrZ43tabrC/Wat6nfHPPi+cwUgbjIBuE8XiPbxx1JeLZe0PvJsGCHioF2/qrlXzFz7D+d8RvTdpaJjaVpys31qMZUDFrKifu1ZckWqgP1XFKwQSgPyGD4eZdz89pzKGuO4WEOmvah4msyrN7ERhLSK+3WBoNBNbjccqZa0kKGdZz0mUkak9+pIPJdMu3YGnXzTxcFQmGcj5biqE/LycSCmjCButTeZBM4Dtmicgei1bcZhb8A3BKA4ktvdezIv1C4MgrBk4HVG+wxwXHVKFjQCB/PQqji/evSzqn7U=
+  template:
+    metadata:
+      name: ha-mcp-basic-auth
+      namespace: home-automation

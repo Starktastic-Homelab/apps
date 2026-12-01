@@ -1,0 +1,81 @@
+controllers:
+  main:
+    # Upstream does not support two ha-mcp instances against one Home Assistant.
+    replicas: 1
+    strategy: Recreate
+    pod:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # mcpuser in the image. fsGroup is repeated because this block replaces the template's.
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+    containers:
+      main:
+        image:
+          repository: ghcr.io/homeassistant-ai/ha-mcp
+          tag: 9.3.0@sha256:8da893a58da84be7c6e2a8057dfac4fc74821bc5bf17676b5223e439e914db2b
+        # The Streamable HTTP server. The image's default command is the stdio server.
+        command: [ha-mcp-web]
+        env:
+          HOMEASSISTANT_URL: http://home-assistant-main.home-automation:8123
+          # Settings stay in this file. The page would also sit behind the same secret path as the tools (ADR 0022).
+          HA_MCP_DISABLE_SETTINGS_UI: "true"
+          REDACT_SECRETS: "true"
+          # Unauthenticated GET /healthz at the root, outside the secret path: the probes and the Homepage tile use it.
+          MCP_HEALTHZ: "true"
+        envFrom:
+          # HOMEASSISTANT_TOKEN (Home Assistant user claude-mcp) and MCP_SECRET_PATH, which must start with "/":
+          # without it the server exits at start.
+          - secretRef:
+              name: ha-mcp-secret
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+              - ALL
+        resources:
+          # Idle at 128Mi in a local run of this image (2026-12-01).
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
+        probes:
+          liveness:
+            enabled: true
+            type: HTTP
+            path: /healthz
+            port: 8086
+          readiness:
+            enabled: true
+            type: HTTP
+            path: /healthz
+            port: 8086
+          startup:
+            enabled: true
+            type: TCP
+            port: 8086
+
+service:
+  main:
+    controller: main
+    ports:
+      http:
+        port: 8086
+
+persistence:
+  config:
+    # ha-mcp's snapshots of what it is about to edit: the only undo for Home Assistant config that is not in git.
+    # If this path is not writable, ha-mcp falls back to /tmp with only a warning, and the snapshots die with the pod.
+    globalMounts:
+      - path: /home/mcpuser/.ha-mcp
+  # The root filesystem is read-only.
+  tmp:
+    type: emptyDir
+    globalMounts:
+      - path: /tmp

@@ -1,0 +1,11 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: ha-mcp-basic-auth
+  namespace: home-automation
+spec:
+  basicAuth:
+    # SealedSecret ha-mcp-basic-auth, key `users` (one htpasswd line).
+    secret: ha-mcp-basic-auth
+    # ha-mcp has no use for the header, so it stops at Traefik.
+    removeHeader: true

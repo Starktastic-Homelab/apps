@@ -80,7 +80,7 @@ persistence:
   config:
     enabled: false
   convertx-data:
-    existingClaim: convertx-config-block
+    existingClaim: convertx-config-iscsi
     globalMounts: []
     advancedMounts:
       main:

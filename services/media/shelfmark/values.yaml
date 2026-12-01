@@ -93,7 +93,7 @@ persistence:
   config:
     enabled: false
   retained-config:
-    existingClaim: shelfmark-config-block
+    existingClaim: shelfmark-iscsi
     globalMounts: []
     advancedMounts:
       main:

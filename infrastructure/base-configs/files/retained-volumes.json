@@ -162,7 +162,8 @@
     "claim": "shelfmark-iscsi",
     "size": "4Gi",
     "class": "retained",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-12-01"
   },
   {
     "id": "filebrowser",

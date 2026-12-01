@@ -95,7 +95,7 @@ persistence:
           - path: /retained-startup
             readOnly: true
   autobrr-config:
-    existingClaim: autobrr-config-block
+    existingClaim: autobrr-iscsi
     globalMounts: []
     advancedMounts:
       main:

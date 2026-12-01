@@ -18,7 +18,7 @@ persistence:
           - path: /downloads/incomplete
             subPath: qbittorrent-ru
   retained-config:
-    existingClaim: qbittorrent-ru-block
+    existingClaim: qbittorrent-ru-iscsi
 controllers:
   main:
     initContainers:

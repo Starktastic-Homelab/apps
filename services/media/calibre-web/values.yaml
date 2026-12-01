@@ -86,7 +86,7 @@ persistence:
         main:
           - path: /cwa-book-ingest
   retained-data:
-    existingClaim: calibre-web-block
+    existingClaim: calibre-web-iscsi
     advancedMounts:
       main:
         main:

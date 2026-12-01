@@ -1,0 +1,5 @@
+name: ha-mcp
+namespace: home-automation
+deployPhase: services
+# No ingress block: the route is hand-written in manifests/ because it needs a basic-auth middleware (ADR 0022).
+manifests: true

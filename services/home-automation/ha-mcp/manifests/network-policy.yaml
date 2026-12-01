@@ -1,0 +1,32 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ha-mcp-ingress
+  namespace: home-automation
+  annotations:
+    comment: ha-mcp holds a Home Assistant admin token and checks only a URL path, so known clients only (ADR 0022)
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ha-mcp
+      app.kubernetes.io/instance: ha-mcp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # Traefik serves ha-mcp.internal.starktastic.net and does the basic-auth check.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+              app.kubernetes.io/instance: traefik-traefik-system
+        # The admin Homepage's siteMonitor calls http://ha-mcp.home-automation:8086/healthz.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: operations
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: homepage-admin
+              app.kubernetes.io/instance: homepage-admin

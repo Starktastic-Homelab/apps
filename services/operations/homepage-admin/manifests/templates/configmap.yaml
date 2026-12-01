@@ -2688,6 +2688,14 @@ data:
               template: '{{ "{{" }} integration_entities(''mqtt'') | select(''is_state'', ''unavailable'') | map(''device_id'') | reject(''none'') | unique | map(''device_attr'', ''manufacturer'') | reject(''eq'', ''Zigbee2MQTT'') | list | count {{ "}}" }}'
             - label: Permit Join
               template: '{% set s = states.switch | selectattr(''entity_id'', ''search'', ''bridge_permit_join$'') | map(attribute=''state'') | first | default(''?'') %}{{ "{{" }} {''on'': ''Open'', ''off'': ''Closed''}.get(s, s) {{ "}}" }}'
+      - Home Assistant MCP:
+          id: ha-mcp
+          icon: mdi-robot-outline
+          href: https://ha-mcp.internal.starktastic.net
+          description: Home Assistant tools for Claude
+          siteMonitor: http://ha-mcp.home-automation:8086/healthz
+          namespace: home-automation
+          app: ha-mcp
     - Ship:
       - Argo CD:
           id: argo-cd

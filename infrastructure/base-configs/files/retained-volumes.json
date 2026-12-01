@@ -111,7 +111,8 @@
     "claim": "stirling-pdf-config-iscsi",
     "size": "1Gi",
     "class": "retained",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-12-01"
   },
   {
     "id": "paperless-data",

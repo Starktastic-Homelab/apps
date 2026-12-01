@@ -131,7 +131,8 @@
     "claim": "qbittorrent-iscsi",
     "size": "2Gi",
     "class": "retained",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-12-01"
   },
   {
     "id": "qbittorrent-ru",

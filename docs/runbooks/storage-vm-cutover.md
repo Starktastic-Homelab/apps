@@ -116,7 +116,9 @@ storage VM under it.
 Read-only.
 
 - `copy.log` has `copy-ok forward <bytes> <bytes>`, an `e2fsck -fp` exit 0, the three `dumpe2fs -h` matches (`mmp`,
-  `Remount read-only`, `MMP update interval: 5`) and no `resize2fs` line. `e2fsck` exit 1 is Ben's call, not a pass.
+  `Remount read-only`, `MMP update interval: 5`) and no `resize2fs` line. `e2fsck` exit 1 is Ben's call, not a pass,
+  with one exception the script accepts itself (Ben 2026-12-01): its only fix recreated a missing `/lost+found`, logged
+  as `e2fsck fixed only a missing /lost+found`. Some sources had `/lost+found` deleted; the copy gets an empty one.
 - The Job pod is `Succeeded`, and no VA names `migrate-src-<id>`, `migrate-dst-<id>`, `<old_pv>` or `<id>`.
 - `[TOOL]` `precheck <id>` again. Expected: exit 0, so no writer appeared during the copy.
 - `[T]` the `zfs get` again as "after", with the delta. On the first cutover, give Ben the delta against `<bytes>`

@@ -125,7 +125,7 @@ persistence:
             readOnly: true
   retained-config:
     enabled: true
-    existingClaim: qbittorrent-block
+    existingClaim: qbittorrent-iscsi
     globalMounts: []
     advancedMounts:
       main:

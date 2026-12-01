@@ -109,7 +109,7 @@ persistence:
             readOnly: true
   retained-config:
     enabled: true
-    existingClaim: microbin-config-block
+    existingClaim: microbin-config-iscsi
     globalMounts: []
     advancedMounts:
       main:

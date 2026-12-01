@@ -120,7 +120,7 @@ persistence:
             readOnly: true
   retained-config:
     enabled: true
-    existingClaim: lingarr-block
+    existingClaim: lingarr-iscsi
     globalMounts: []
     advancedMounts:
       main:

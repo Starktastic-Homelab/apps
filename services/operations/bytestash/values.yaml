@@ -83,7 +83,7 @@ service:
 
 persistence:
   data:
-    existingClaim: bytestash-data-block
+    existingClaim: bytestash-data-iscsi
     globalMounts: []
     advancedMounts:
       main:

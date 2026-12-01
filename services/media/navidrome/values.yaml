@@ -83,7 +83,7 @@ persistence:
   config:
     enabled: false
   retained-config:
-    existingClaim: navidrome-config-block
+    existingClaim: navidrome-iscsi
     globalMounts: []
     advancedMounts:
       main:

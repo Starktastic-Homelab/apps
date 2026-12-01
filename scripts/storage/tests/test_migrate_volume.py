@@ -667,5 +667,72 @@ class CopyScript(unittest.TestCase):
         self.assertIn('T == S', r.stdout)
 
 
+
+class CopyScriptFsck(unittest.TestCase):
+    """The forward copy's e2fsck -fp gate, with stub tools on PATH (no root, no loop devices)."""
+    # {dst} becomes the stub's line prefix: like real e2fsck, the -N name, else the volume label.
+    SUMMARY = '{dst}: 19/65536 files (10.5% non-contiguous), 67552/262144 blocks'
+    LOST = '{dst}: /lost+found not found.  CREATED.'
+
+    def run_copy(self, rc, lines):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        src, dst, bin_ = d / 'src', d / 'dst', d / 'bin'
+        src.write_bytes(b'x' * (4 << 20))
+        dst.write_bytes(b'\0' * (4 << 20))
+        bin_.mkdir()
+        (d / 'fsck.out').write_text(''.join(x.replace('{dst}', '@P@') + '\n' for x in lines))
+        stubs = {
+            # e2fsck prefixes its lines with the volume label when there is one; -N <name> overrides it.
+            'e2fsck': ('p=_retained; [ "$1" = -fp ] && [ "$2" = -N ] && p=$3; '
+                       f'sed "s|@P@|$p|" {d}/fsck.out; exit {rc}'),
+            'dd': 'cat "$MIGRATE_SRC" > "$MIGRATE_DST"',
+            'blockdev': 'stat -c %s "$2"',
+            'tune2fs': 'exit 0',
+            'dumpe2fs': "printf 'Filesystem features:      has_journal mmp\\nErrors behavior:          Remount read-only\\n"
+                        "MMP update interval:      5\\n'",
+        }
+        for name, body in stubs.items():
+            (bin_ / name).write_text('#!/bin/sh\n' + body + '\n')
+            (bin_ / name).chmod(0o755)
+        r = subprocess.run(['sh', str(SCRIPT), 'forward', str(4 << 20)], capture_output=True, text=True,
+                           env={**os.environ, 'PATH': f'{bin_}:{os.environ["PATH"]}',
+                                'MIGRATE_SRC': str(src), 'MIGRATE_DST': str(dst)})
+        return r
+
+    def test_clean_fsck_passes(self):
+        r = self.run_copy(0, [self.SUMMARY])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f'copy-ok forward {4 << 20} {4 << 20}', r.stdout)
+
+    def test_only_lost_found_created_passes(self):
+        # Ben 2026-12-01: autobrr, calibre-web, paperless-data and filebrowser have no /lost+found on the source.
+        r = self.run_copy(1, [self.LOST, self.SUMMARY])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('e2fsck fixed only a missing /lost+found', r.stdout)
+        self.assertIn(f'copy-ok forward {4 << 20} {4 << 20}', r.stdout)
+
+    def test_other_fixes_refuse(self):
+        cases = {
+            'another fix beside lost+found': (1, [self.LOST, '{dst}: Inode 12 ref count is 2, should be 1.  FIXED.',
+                                                  self.SUMMARY]),
+            'another fix alone': (1, ['{dst}: Inode 12 ref count is 2, should be 1.  FIXED.', self.SUMMARY]),
+            'lost+found twice': (1, [self.LOST, self.LOST, self.SUMMARY]),
+            'exit 1, no output': (1, []),
+            'exit 1, summary only': (1, [self.SUMMARY]),
+            'lost+found without the summary': (1, [self.LOST]),
+            'lost+found with two summaries': (1, [self.LOST, self.SUMMARY, self.SUMMARY]),
+            'exit 2 (reboot needed)': (2, [self.LOST, self.SUMMARY]),
+            'exit 4 (left uncorrected)': (4, [self.LOST, self.SUMMARY]),
+            'another device': (1, ['/dev/other: /lost+found not found.  CREATED.', self.SUMMARY]),
+        }
+        for case, (rc, lines) in cases.items():
+            with self.subTest(case=case):
+                r = self.run_copy(rc, lines)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(f'refused: e2fsck -fp exit {rc}', r.stdout)
+                self.assertNotIn('copy-ok', r.stdout)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -13,6 +13,21 @@ die() {
   log "refused: $*"
   exit 1
 }
+# True when the forward fsck output (in $1) shows exactly one fix, recreating a missing /lost+found, plus the summary
+# line. Some sources had /lost+found deleted (Ben 2026-12-01): the copy gets an empty one, the source is unchanged.
+lost_found_only() {
+  n=0 m=0
+  while IFS= read -r line; do
+    case $line in
+      "$DST: /lost+found not found.  CREATED.") n=$((n + 1)) ;;
+      "$DST: "*" files ("*"% non-contiguous), "*" blocks") m=$((m + 1)) ;;
+      *) return 1 ;;
+    esac
+  done <<EOF
+$1
+EOF
+  [ "$n" -eq 1 ] && [ "$m" -eq 1 ]
+}
 
 mode=${1:-}
 case $mode in
@@ -60,7 +75,12 @@ log "hold released"
 if [ "$mode" = forward ]; then
   log "e2fsck -fp $DST"
   rc=0
-  e2fsck -fp "$DST" || rc=$?
+  out=$(e2fsck -fp -N "$DST" "$DST" 2>&1) || rc=$?
+  [ -z "$out" ] || printf '%s\n' "$out"
+  if [ "$rc" -eq 1 ] && lost_found_only "$out"; then
+    log "e2fsck fixed only a missing /lost+found (created on the copy; the source is unchanged)"
+    rc=0
+  fi
   [ "$rc" -eq 0 ] || die "e2fsck -fp exit $rc (1 means the copy differs from a clean filesystem: Ben's call)"
   log "tune2fs -O mmp -E mmp_update_interval=5 -e remount-ro $DST"
   tune2fs -O mmp -E mmp_update_interval=5 -e remount-ro "$DST"

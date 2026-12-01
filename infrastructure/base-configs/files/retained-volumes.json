@@ -52,5 +52,117 @@
     "class": "regenerable",
     "origin": "migrated",
     "copied": "2026-11-30"
+  },
+  {
+    "id": "bytestash-data",
+    "namespace": "operations",
+    "claim": "bytestash-data-iscsi",
+    "size": "2Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "microbin-config",
+    "namespace": "operations",
+    "claim": "microbin-config-iscsi",
+    "size": "1Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "convertx-config",
+    "namespace": "operations",
+    "claim": "convertx-config-iscsi",
+    "size": "4Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "autobrr",
+    "namespace": "media",
+    "claim": "autobrr-iscsi",
+    "size": "1Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "calibre-web",
+    "namespace": "media",
+    "claim": "calibre-web-iscsi",
+    "size": "1Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "lingarr",
+    "namespace": "media",
+    "claim": "lingarr-iscsi",
+    "size": "1Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "stirling-pdf-config",
+    "namespace": "operations",
+    "claim": "stirling-pdf-config-iscsi",
+    "size": "1Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "paperless-data",
+    "namespace": "operations",
+    "claim": "paperless-data-iscsi",
+    "size": "1Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "qbittorrent",
+    "namespace": "media",
+    "claim": "qbittorrent-iscsi",
+    "size": "2Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "qbittorrent-ru",
+    "namespace": "media",
+    "claim": "qbittorrent-ru-iscsi",
+    "size": "1Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "audiobookshelf",
+    "namespace": "media",
+    "claim": "audiobookshelf-iscsi",
+    "size": "4Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "navidrome",
+    "namespace": "media",
+    "claim": "navidrome-iscsi",
+    "size": "4Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "shelfmark",
+    "namespace": "media",
+    "claim": "shelfmark-iscsi",
+    "size": "4Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "filebrowser",
+    "namespace": "operations",
+    "claim": "filebrowser-iscsi",
+    "size": "4Gi",
+    "class": "retained",
+    "origin": "migrated"
   }
 ]

@@ -4,7 +4,7 @@ metadata:
   name: ha-mcp-ingress
   namespace: home-automation
   annotations:
-    comment: ha-mcp holds a Home Assistant admin token and checks only a URL path, so only known clients may reach it
+    comment: ha-mcp holds a Home Assistant admin token and checks only a URL path, so known clients only (ADR 0022)
 spec:
   podSelector:
     matchLabels:

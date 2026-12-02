@@ -91,7 +91,7 @@ persistence:
             readOnly: true
   retained-config:
     enabled: true
-    existingClaim: mosquitto-config-block
+    existingClaim: mosquitto-config-iscsi
     globalMounts: []
     advancedMounts:
       main:

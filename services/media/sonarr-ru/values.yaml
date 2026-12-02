@@ -17,4 +17,4 @@ controllers:
           - /retained
 persistence:
   retained-config:
-    existingClaim: sonarr-ru-config-block
+    existingClaim: sonarr-ru-iscsi

@@ -17,4 +17,4 @@ controllers:
           - /retained
 persistence:
   retained-config:
-    existingClaim: radarr-ru-config-block
+    existingClaim: radarr-ru-iscsi

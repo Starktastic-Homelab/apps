@@ -159,7 +159,7 @@ persistence:
   config:
     enabled: false
   home-assistant-config:
-    existingClaim: home-assistant-config-block
+    existingClaim: home-assistant-config-iscsi
     advancedMounts:
       main:
         main:
@@ -169,7 +169,7 @@ persistence:
             readOnly: true
     globalMounts: []
   matter-server-data:
-    existingClaim: home-assistant-matter-block
+    existingClaim: home-assistant-matter-iscsi
     advancedMounts:
       main:
         matter-server:

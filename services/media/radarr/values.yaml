@@ -68,7 +68,7 @@ persistence:
   config:
     enabled: false
   retained-config:
-    existingClaim: radarr-config-block
+    existingClaim: radarr-iscsi
     globalMounts: []
     advancedMounts:
       main:

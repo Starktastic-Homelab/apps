@@ -259,5 +259,13 @@
     "class": "retained",
     "origin": "migrated",
     "copied": "2026-12-02"
+  },
+  {
+    "id": "jellyfin",
+    "namespace": "media",
+    "claim": "jellyfin-iscsi",
+    "size": "64Gi",
+    "class": "retained",
+    "origin": "migrated"
   }
 ]

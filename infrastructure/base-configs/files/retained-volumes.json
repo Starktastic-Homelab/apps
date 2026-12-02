@@ -239,7 +239,8 @@
     "claim": "zigbee2mqtt-config-iscsi",
     "size": "1Gi",
     "class": "retained",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-12-02"
   },
   {
     "id": "home-assistant-config",

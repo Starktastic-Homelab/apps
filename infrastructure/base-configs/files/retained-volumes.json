@@ -223,5 +223,37 @@
     "class": "retained",
     "origin": "migrated",
     "copied": "2026-12-02"
+  },
+  {
+    "id": "mosquitto-config",
+    "namespace": "home-automation",
+    "claim": "mosquitto-config-iscsi",
+    "size": "1Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "zigbee2mqtt-config",
+    "namespace": "home-automation",
+    "claim": "zigbee2mqtt-config-iscsi",
+    "size": "1Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "home-assistant-config",
+    "namespace": "home-automation",
+    "claim": "home-assistant-config-iscsi",
+    "size": "4Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "home-assistant-matter",
+    "namespace": "home-automation",
+    "claim": "home-assistant-matter-iscsi",
+    "size": "2Gi",
+    "class": "retained",
+    "origin": "migrated"
   }
 ]

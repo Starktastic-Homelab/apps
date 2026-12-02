@@ -93,7 +93,7 @@ persistence:
             readOnly: true
   retained-config:
     enabled: true
-    existingClaim: zigbee2mqtt-config-block
+    existingClaim: zigbee2mqtt-config-iscsi
     globalMounts: []
     advancedMounts:
       main:

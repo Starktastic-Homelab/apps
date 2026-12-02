@@ -185,7 +185,8 @@
     "claim": "sonarr-iscsi",
     "size": "4Gi",
     "class": "retained",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-12-02"
   },
   {
     "id": "sonarr-ru",

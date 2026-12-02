@@ -68,7 +68,7 @@ persistence:
   config:
     enabled: false
   retained-config:
-    existingClaim: lidarr-config-block
+    existingClaim: lidarr-iscsi
     globalMounts: []
     advancedMounts:
       main:

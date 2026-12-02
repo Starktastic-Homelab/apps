@@ -68,7 +68,7 @@ persistence:
   config:
     enabled: false
   retained-config:
-    existingClaim: sonarr-config-block
+    existingClaim: sonarr-iscsi
     globalMounts: []
     advancedMounts:
       main:

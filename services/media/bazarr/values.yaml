@@ -32,7 +32,7 @@ controllers:
               secretKeyRef:
                 name: bazarr-postgres-secret
                 key: password
-    replicas: 1
+    replicas: 0
     strategy: Recreate
     serviceAccount:
       name: bazarr-postgres-completion

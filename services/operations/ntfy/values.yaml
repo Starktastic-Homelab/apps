@@ -35,7 +35,7 @@ controllers:
           - secretRef:
               name: ntfy-webpush-secret
               optional: true
-    replicas: 1
+    replicas: 0
     strategy: Recreate
     serviceAccount:
       name: ntfy-postgres-completion

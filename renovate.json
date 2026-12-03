@@ -76,9 +76,8 @@
       "allowedVersions": "!/^2\\.14\\.3$/"
     },
     {
-      "description": "Skip the Intel GPU plugin 0.37.2: on our workers its pods start but never register with kubelet, so nodes advertise 0 gpu.intel.com/i915 and no new GPU pod schedules (seen 2026-12-02/03). 0.37.1 works. Remove once a later release is checked.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["intel/intel-gpu-plugin"],
+      "description": "Skip Intel device plugins 0.37.2 (operator chart and GPU plugin image, released together): the 0.37.2 operator adds -prefix=/host to the GPU plugin but still mounts /dev/dri and /sys/class/drm unprefixed, so the plugin finds no GPU and nodes advertise 0 gpu.intel.com/i915 (seen 2026-12-01 to 12-03). Remove once a later release is checked.",
+      "matchPackageNames": ["intel/intel-gpu-plugin", "intel-device-plugins-operator"],
       "allowedVersions": "!/^0\\.37\\.2$/"
     },
     {

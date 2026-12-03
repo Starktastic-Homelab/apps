@@ -291,6 +291,7 @@
     "claim": "postgres-iscsi",
     "size": "16Gi",
     "class": "retained",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-12-04"
   }
 ]

@@ -76,9 +76,9 @@
       "allowedVersions": "!/^2\\.14\\.3$/"
     },
     {
-      "description": "Skip Intel device plugins 0.37.2 (operator chart and GPU plugin image, released together): the 0.37.2 operator adds -prefix=/host to the GPU plugin but still mounts /dev/dri and /sys/class/drm unprefixed, so the plugin finds no GPU and nodes advertise 0 gpu.intel.com/i915 (seen 2026-12-01 to 12-03). Remove once a later release is checked.",
+      "description": "Never auto-merge the Intel device plugins operator chart or the GPU plugin image. The operator builds the plugin DaemonSet at runtime, so the ArgoCD diff preview never shows it, and the two packages must move together (the operator rejects a plugin image older than itself, and the plugin's flags follow the operator's mounts). Operator 0.37.2 added -prefix=/host but kept the old /dev/dri mounts on upgrade (intel/intel-device-plugins-for-kubernetes#2416, fixed in 0.37.3), so both workers advertised 0 gpu.intel.com/i915 for 44 h (2026-12-01 to 12-03). Bump both in one PR and check the DaemonSet and i915 capacity after the sync (infrastructure/system/intel-device-operator/README.md). No datasource match: the chart is a helm datasource, the image docker.",
       "matchPackageNames": ["intel/intel-gpu-plugin", "intel-device-plugins-operator"],
-      "allowedVersions": "!/^0\\.37\\.2$/"
+      "automerge": false
     },
     {
       "description": "Never auto-merge the Proxmox CSI chart: it runs the controller and node plugin for every retained block volume, and its slot budget and topology are an ansible/terraform contract. Review each bump by hand.",

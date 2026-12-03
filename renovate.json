@@ -76,6 +76,12 @@
       "allowedVersions": "!/^2\\.14\\.3$/"
     },
     {
+      "description": "Skip the Intel GPU plugin 0.37.2: on our workers its pods start but never register with kubelet, so nodes advertise 0 gpu.intel.com/i915 and no new GPU pod schedules (seen 2026-12-02/03). 0.37.1 works. Remove once a later release is checked.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["intel/intel-gpu-plugin"],
+      "allowedVersions": "!/^0\\.37\\.2$/"
+    },
+    {
       "description": "Never auto-merge the Proxmox CSI chart: it runs the controller and node plugin for every retained block volume, and its slot budget and topology are an ansible/terraform contract. Review each bump by hand.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/sergelogvinov/charts/proxmox-csi-plugin"],

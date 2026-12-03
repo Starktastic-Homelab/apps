@@ -266,6 +266,7 @@
     "claim": "jellyfin-iscsi",
     "size": "64Gi",
     "class": "retained",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-12-03"
   }
 ]

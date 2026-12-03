@@ -402,9 +402,30 @@ class BindingTests(unittest.TestCase):
 
     def test_unknown_binding_style_fails(self):
         app = {'name': 'db', 'namespace': 'databases', 'chart': {'repo': 'x', 'name': 'y', 'version': '1'}}
-        values = {'primary': {'persistence': {'existingClaim': 'db-iscsi'}}}
+        values = {'foo': {'persistence': {'existingClaim': 'db-iscsi'}}}
         e = self.bindings([entry('db', namespace='databases', claim='db-iscsi')], {'services/data/db': (app, values)})
         self.assertTrue(any('db-iscsi' in x and 'resolver' in x for x in e), e)
+
+    def bitnami(self, root, volume, ident, guard=True, **kw):
+        app = {'name': ident, 'namespace': 'databases', 'chart': {'repo': 'x', 'name': 'y', 'version': '1'}}
+        inits = [{'name': 'verify-retained-data', 'volumeMounts': [{'name': volume if guard else 'other'}]}]
+        values = {root: {'persistence': {'existingClaim': ident + '-iscsi'}, 'initContainers': inits}}
+        e = entry(ident, namespace='databases', claim=ident + '-iscsi', origin='migrated', **kw)
+        return self.bindings([e], {'services/data/' + ident: (app, values)})
+
+    def test_bitnami_existing_claim_resolves(self):
+        self.assertEqual(self.bitnami('primary', 'data', 'postgres', copied='2026-12-01'), [])
+        self.assertEqual(self.bitnami('master', 'redis-data', 'redis-data', copied='2026-12-01'), [])
+
+    def test_bitnami_existing_claim_needs_copied(self):
+        for root, volume, ident in (('primary', 'data', 'postgres'), ('master', 'redis-data', 'redis-data')):
+            e = self.bitnami(root, volume, ident)
+            self.assertTrue(any(ident in x and 'copied' in x for x in e), e)
+
+    def test_bitnami_existing_claim_needs_guard(self):
+        for root, volume, ident in (('primary', 'data', 'postgres'), ('master', 'redis-data', 'redis-data')):
+            e = self.bitnami(root, volume, ident, guard=False, copied='2026-12-01')
+            self.assertTrue(any('no init container mounts' in x for x in e), e)
 
     def removed(self, entries, apps, files=None):
         with tempfile.TemporaryDirectory() as d:

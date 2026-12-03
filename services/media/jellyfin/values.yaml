@@ -116,7 +116,7 @@ persistence:
   config:
     enabled: false
   jellyfin-config:
-    existingClaim: jellyfin-config-block
+    existingClaim: jellyfin-iscsi
     globalMounts: []
     advancedMounts:
       main:

@@ -245,6 +245,9 @@ KPS_STS = {
     ('alertmanager', 'alertmanagerSpec', 'storage'): 'alertmanager-kube-prometheus-stack-alertmanager',
 }
 
+# shortcut: Bitnami volume names are chart-derived; re-check on a postgresql or redis chart major
+BITNAMI = {'primary': 'data', 'master': 'redis-data'}  # postgresql primary.*, redis master.*
+
 
 def resolve(values):
     """Yield (path, kind, claim or volume name, guard mounted, derived STS claim or None, pod) per volume binding.
@@ -258,6 +261,15 @@ def resolve(values):
             guarded = any(set(mounts or {}) & set(dig(controllers, ctrl, 'initContainers') or {})
                           for ctrl, mounts in (p.get('advancedMounts') or {}).items())
             yield ('persistence', key, 'existingClaim'), 'claim', p['existingClaim'], guarded, None, None
+    for root, volume in BITNAMI.items():  # Bitnami StatefulSets: existingClaim on the chart's own volume
+        node = values.get(root)
+        claim = dig(node, 'persistence', 'existingClaim')
+        if isinstance(claim, str):
+            inits = dig(node, 'initContainers')
+            pod = ({'initContainers': as_list(inits),
+                    'volumes': [*as_list(dig(node, 'extraVolumes')),
+                                {'name': volume, 'persistentVolumeClaim': {'claimName': claim}}]}, {'name': volume})
+            yield (root, 'persistence', 'existingClaim'), 'claim', claim, mounted_by_init(inits, volume), None, pod
     sb = values.get('singleBinary') or {}  # loki
     for n, v in enumerate(as_list(sb.get('extraVolumes'))):
         claim = dig(v, 'persistentVolumeClaim', 'claimName')

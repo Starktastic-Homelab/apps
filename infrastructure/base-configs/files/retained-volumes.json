@@ -268,5 +268,29 @@
     "class": "retained",
     "origin": "migrated",
     "copied": "2026-12-03"
+  },
+  {
+    "id": "redis-data",
+    "namespace": "databases",
+    "claim": "redis-data-iscsi",
+    "size": "2Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "immich-postgres",
+    "namespace": "media",
+    "claim": "immich-postgres-iscsi",
+    "size": "10Gi",
+    "class": "retained",
+    "origin": "migrated"
+  },
+  {
+    "id": "postgres",
+    "namespace": "databases",
+    "claim": "postgres-iscsi",
+    "size": "16Gi",
+    "class": "retained",
+    "origin": "migrated"
   }
 ]

@@ -6,7 +6,6 @@
   "platformAutomerge": true,
   "vulnerabilityAlerts": {
     "labels": ["security"],
-    "automerge": true,
     "minimumReleaseAge": "7 days"
   },
   "argocd": {

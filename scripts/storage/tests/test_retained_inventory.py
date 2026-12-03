@@ -352,10 +352,11 @@ class BindingTests(unittest.TestCase):
                 self.assertTrue(any('init container' in x for x in errors), errors)
 
     def test_claim_reuses_static_pvc_fails(self):
-        # shortcut: postgres is the last row to migrate (ADR 0017 wave 6); its cutover must pick another fixture.
-        e = self.bindings([entry('postgres', namespace='databases', claim='postgres-data-block')], {},
-                          ['infrastructure/base-configs/templates/postgres-block-storage/pvc.yaml'])
-        self.assertTrue(any('postgres-data-block' in x and 'static' in x for x in e), e)
+        with tempfile.TemporaryDirectory() as d:  # a static PVC in base-configs, as the block-storage PVCs were
+            dump(Path(d, 'infrastructure/base-configs/templates/x-block-storage/pvc.yaml'), {
+                'kind': 'PersistentVolumeClaim', 'metadata': {'name': 'x-data-block', 'namespace': 'databases'}})
+            e = chk.check_bindings([entry('x', namespace='databases', claim='x-data-block')], Path(d))
+        self.assertTrue(any('x-data-block' in x and 'static' in x for x in e), e)
         with tempfile.TemporaryDirectory() as d:  # no metadata.namespace: matched on name alone
             dump(Path(d, 'services/x/y/manifests/pvc.yaml'), {'kind': 'PersistentVolumeClaim', 'metadata': {'name': 'c'}})
             e = chk.check_bindings([entry('c', namespace='anywhere', claim='c')], Path(d))
@@ -467,11 +468,9 @@ class BindingTests(unittest.TestCase):
         self.assertTrue(any('values.yaml' in x and 'job-iscsi' in x for x in e), e)
 
     def test_removal_while_bound_refused_on_repo(self):
-        # The real tree parses, and a still-bound block claim would refuse its removal.
-        # shortcut: postgres is the last row to migrate (ADR 0017 wave 6); its cutover must pick another fixture.
-        e = chk.check_removed([entry('postgres', namespace='databases', claim='postgres-data-block')], ROOT)
-        self.assertTrue(any('postgres still binds databases/postgres-data-block' in x for x in e), e)
-        self.assertTrue(any('postgres-block-storage/pv.yaml' in x for x in e), e)
+        # The real tree parses, and a claim still bound there would refuse its removal (tempo moved in wave 1 and stays).
+        e = chk.check_removed([entry('tempo', namespace='monitoring', claim='tempo-iscsi')], ROOT)
+        self.assertTrue(any('tempo still binds monitoring/tempo-iscsi' in x for x in e), e)
         self.assertEqual(chk.check_removed([entry('nobody', namespace='monitoring', claim='nobody-iscsi')], ROOT), [])
 
     def test_cli_refuses_removal_while_bound(self):

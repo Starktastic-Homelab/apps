@@ -283,7 +283,8 @@
     "claim": "immich-postgres-iscsi",
     "size": "10Gi",
     "class": "retained",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-12-04"
   },
   {
     "id": "postgres",

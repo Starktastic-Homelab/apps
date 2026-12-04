@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/diagrams/banner.svg" alt="apps, stage 4 of 4 of Starktastic Homelab: every workload on the cluster, discovered from Git and synced by Argo CD. 78 apps, 62 services, 4 sync waves, 22 ADRs, 5 workflows.">
+  <img src="docs/diagrams/banner.svg" alt="apps, stage 4 of 4 of Starktastic Homelab: every workload on the cluster, discovered from Git and synced by Argo CD. 77 apps, 62 services, 4 sync waves, 22 ADRs, 5 workflows.">
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@ limit and an uptime probe are a few lines in that `app.yaml`, not manifests writ
 ## Where it sits
 
 <p align="center">
-  <img src="docs/diagrams/chain.svg" alt="Delivery chain: packer, terraform, ansible, then apps. This repository takes in the root app from ansible and hands over 78 apps in four sync waves.">
+  <img src="docs/diagrams/chain.svg" alt="Delivery chain: packer, terraform, ansible, then apps. This repository takes in the root app from ansible and hands over 77 apps in four sync waves.">
 </p>
 
 Ansible installs Argo CD with a root app that watches `bootstrap/` here. From then on Argo CD pulls `main`;
@@ -29,7 +29,7 @@ no workflow applies manifests. Ansible also writes the `KUBECONFIG_RAW` organiza
 ### From Git to a running app
 
 <p align="center">
-  <img src="docs/diagrams/gitops-flow.svg" alt="GitOps flow: the cluster-apps ApplicationSet finds every app.yaml, gives each Application up to four sources, and RollingSync deploys the 78 Applications in four waves; config-apps adds base-configs and infra-configs.">
+  <img src="docs/diagrams/gitops-flow.svg" alt="GitOps flow: the cluster-apps ApplicationSet finds every app.yaml, gives each Application up to four sources, and RollingSync deploys the 77 Applications in four waves; config-apps adds base-configs and infra-configs.">
 </p>
 
 Two ApplicationSets in `bootstrap/appsets/` create every Application. `cluster-apps` is a matrix of a list
@@ -45,7 +45,7 @@ Application manifest to write. Its `templatePatch` reads the fields of that file
 | `controllers` | 10 | Ingress, single sign-on, databases, CrowdSec, block storage, the GPU plugin, Reloader |
 | `services` | 63 | The 62 services, plus Falco |
 
-RollingSync turns automatic sync and self-heal off for these 78 Applications: Argo CD syncs them wave by
+RollingSync turns automatic sync and self-heal off for these 77 Applications: Argo CD syncs them wave by
 wave, and drift does not heal by itself. `base-configs` and `infra-configs` keep both. Every Application
 prunes, so deleting a directory deletes its resources; storage objects opt out with `Prune=false` and
 `Delete=false`.
@@ -104,9 +104,10 @@ pings healthchecks.io, which sends mail when the pings stop, so a dead Alertmana
 - **Secrets are sealed offline.** `scripts/seal.sh` encrypts against `scripts/sealed-secrets-cert.pem`, and
   only the SealedSecret is committed. Ansible seeds the matching key at bootstrap, so the secrets in Git
   still decrypt after a cluster rebuild ([ADR 0004](docs/adr/0004-sealed-secrets.md)).
-- **Every volume names its storage class.** Most use `proxmox-retained`: block volumes from Proxmox CSI
-  with the `Retain` policy, bound to PersistentVolumes declared in `infrastructure/base-configs/`, so the
-  link between a claim and its disk lives in Git. `nfs-pv` provisions shared folders on the NAS, and the
+- **Every volume names its storage class.** Retained block volumes are iSCSI LUNs served by the storage VM
+  ([ADR 0017](docs/adr/0017-retained-block-storage-vm-iscsi.md)): static `Retain` PersistentVolumes with an empty
+  storage class, rendered by `infrastructure/base-configs/` from `files/retained-volumes.json`, so the link
+  between a claim and its disk lives in Git. `nfs-pv` provisions shared folders on the NAS, and the
   media library is a static NFS volume. `local-path` stays the cluster default because k3s recreates it on
   every start, which is why no claim relies on the default
   ([ADR 0009](docs/adr/0009-explicit-storageclass-over-default.md)).
@@ -141,7 +142,6 @@ pings healthchecks.io, which sends mail when the pings stop, so a dead Alertmana
 | `authentik` | controllers | Single sign-on, with the LDAP and admin-gate outposts |
 | `postgres`, `redis`, `pgadmin` | controllers | The shared databases and their admin UI |
 | `crowdsec` | controllers | Reads the Traefik logs and feeds the bouncer middleware |
-| `proxmox-csi` | controllers | The storage class `proxmox-retained` |
 | `democratic-csi` | controllers | Attaches the retained iSCSI volumes served by the storage VM (ADR 0017) |
 | `reloader` | controllers | Restarts workloads when a ConfigMap or Secret changes |
 | `intel-device-operator` | controllers | The Intel GPU device plugin |
@@ -216,7 +216,8 @@ To add a service:
 - [Operator notes](docs/operations/operator-notes.md): storage notes for Bazarr, ntfy, Grafana and pgAdmin,
   alert exclusions, probe paths, the FlareSolverr exception in Falco, and the alert policy check.
 - [Storage runbooks](docs/runbooks/): storage and recovery, one file per app or group of apps.
-- [Proxmox CSI](infrastructure/system/proxmox-csi/README.md): how retained block volumes are set up.
+- [Storage VM runbooks](docs/runbooks/) (`storage-vm-*.md`): retained block volumes on the storage VM; the
+  [k3s-block quota](infrastructure/system/proxmox-csi/README.md) record.
 - [PostgreSQL enrollment](docs/operations/postgresql-enrollment.md) and its
   [qualification results](docs/operations/postgresql-enrollment-qualification.md).
 - [Architecture decision records](docs/adr/README.md) and the [security policy](SECURITY.md).

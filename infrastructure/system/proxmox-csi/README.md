@@ -1,5 +1,7 @@
 # Proxmox CSI
 
+Retired in December 2026 (ADR 0017 Migration 4). The quota section stays current; the rest is history.
+
 `app.yaml` is discovered in the controllers phase, after foundation.
 Its namespace, encrypted configuration and public trust anchor are published by
 the foundation `sealed-secrets` Application before controller activation.

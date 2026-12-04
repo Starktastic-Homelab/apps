@@ -4,8 +4,8 @@
 
 ## Retained storage and cluster rebuilds
 
-The shared [Proxmox CSI driver](../../infrastructure/system/proxmox-csi/README.md) manages
-retained NAS-backed block images. Jellyfin uses a static Git binding; normal cluster
+Retained block volumes live on the storage VM (ADR 0017; the shared Proxmox CSI driver that
+managed them until then was retired in December 2026). Jellyfin uses a static Git binding; normal cluster
 rebuilds do not require a Velero checkpoint. The retired iSCSI stack is removed
 through the [cleanup plan](../superpowers/plans/2026-10-06-retire-jellyfin-iscsi.md).
 

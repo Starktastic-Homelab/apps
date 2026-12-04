@@ -13,6 +13,10 @@ Where commands run:
 
 `R` = `/dev/disk/by-id/virtio-retained`, `G` = `/dev/disk/by-id/virtio-regen`, written out in `[S]` rows.
 
+k3s-block registration: the data disks live on Proxmox storage id `k3s-block` (NFS server `10.9.9.30`, export
+`/mnt/apps/k3s-block`, node `pve`). This is the one apps record of it since `shared-storage-settings.json` went
+with the Proxmox CSI retirement (ADR 0017 Migration 4).
+
 ## Before you start
 
 - **Ben OK** for each merge and each scale.

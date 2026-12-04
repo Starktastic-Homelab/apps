@@ -45,7 +45,7 @@ primary:
       # max_connections = 300 below.
       memory: 2Gi
   persistence:
-    existingClaim: postgres-data-block
+    existingClaim: postgres-iscsi
     enabled: true
     # storageClass provided by global.storageClass in globals.yaml
     size: 8Gi

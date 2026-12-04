@@ -66,7 +66,7 @@ controllers:
             spec:
               failureThreshold: 30
               periodSeconds: 5
-    replicas: 0
+    replicas: 1
     strategy: Recreate
     pod:
       automountServiceAccountToken: false

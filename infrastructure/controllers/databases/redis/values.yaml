@@ -3,6 +3,7 @@ auth:
   existingSecretPasswordKey: redis-password
 architecture: standalone
 master:
+  count: 0
   persistence:
     enabled: true
     size: 2Gi

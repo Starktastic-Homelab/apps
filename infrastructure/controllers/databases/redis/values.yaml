@@ -7,7 +7,7 @@ master:
   persistence:
     enabled: true
     size: 2Gi
-    existingClaim: redis-data-block
+    existingClaim: redis-data-iscsi
   podSecurityContext:
     fsGroup: null
     enabled: true

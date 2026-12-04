@@ -275,7 +275,8 @@
     "claim": "redis-data-iscsi",
     "size": "2Gi",
     "class": "retained",
-    "origin": "migrated"
+    "origin": "migrated",
+    "copied": "2026-12-04"
   },
   {
     "id": "immich-postgres",

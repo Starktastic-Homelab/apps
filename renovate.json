@@ -80,12 +80,6 @@
       "automerge": false
     },
     {
-      "description": "Never auto-merge the Proxmox CSI chart: it runs the controller and node plugin for every retained block volume, and its slot budget and topology are an ansible/terraform contract. Review each bump by hand.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["ghcr.io/sergelogvinov/charts/proxmox-csi-plugin"],
-      "automerge": false
-    },
-    {
       "description": "Never auto-merge the democratic-csi chart or its images: it is the driver for every retained volume (ADR 0017) and is pinned to the versions the lab qualified. Review each bump by hand, after re-running the lab checks. File-scoped so images added to its values later are covered too.",
       "matchFileNames": ["infrastructure/system/democratic-csi/**"],
       "automerge": false

@@ -270,13 +270,13 @@ tiles:
               - level: warn
                 when: gte
                 value: 90
-  # Slots: the recording rule and thresholds of proxmox-csi-capacity.yaml. Volume: PVCSpaceLow and
+  # Fullest volume, TSDB. Volume: PVCSpaceLow and
   # PVCSpaceCritical (10% and 5% free). TSDB: Prometheus' own metrics against its 8GB retentionSize.
   capacity:
     name: Capacity
     source: services/operations/kube-prometheus-stack
     icon: mdi-harddisk
-    description: CSI slots, fullest volume, TSDB
+    description: fullest volume, TSDB
     siteMonitor: null
     app: prometheus
     widgets:
@@ -284,10 +284,6 @@ tiles:
         url: http://kube-prometheus-stack-prometheus.monitoring:9090
         refreshInterval: 300000
         metrics:
-          - label: CSI Slots Free
-            query: sum(clamp_min(homelab:proxmox_csi_slots_free:count, 0)) or vector(0)
-          - label: Tightest Worker
-            query: min(homelab:proxmox_csi_slots_free:count)
           - label: Fullest Volume
             query: max(kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes)
             format:
@@ -305,19 +301,6 @@ tiles:
               options:
                 maximumFractionDigits: 0
         highlight:
-          CSI Slots Free:
-            numeric:
-              - level: danger
-                when: eq
-                value: 0
-              - level: warn
-                when: lt
-                value: 10
-          Tightest Worker:
-            numeric:
-              - level: warn
-                when: lte
-                value: 3
           Fullest Volume:
             numeric:
               - level: danger

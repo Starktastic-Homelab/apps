@@ -13,7 +13,7 @@ data:
     {
       "uid": "homelab-operations",
       "title": "Homelab: Operations",
-      "description": "One page for what needs attention: alerts, probes, ArgoCD, backup CronJobs, certificates, CSI slots and PVC space.",
+      "description": "One page for what needs attention: alerts, probes, ArgoCD, backup CronJobs, certificates, storage VG space and PVC space.",
       "tags": [
         "homelab",
         "operations"
@@ -338,7 +338,7 @@ data:
         {
           "id": 6,
           "type": "stat",
-          "title": "CSI slots free",
+          "title": "Storage VG free",
           "gridPos": {
             "x": 20,
             "y": 0,
@@ -355,16 +355,16 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(clamp_min(homelab:proxmox_csi_slots_free:count, 0))",
+              "expr": "min(storage_vg_free_bytes{job=\"storage-vm\"} / on (instance, job, vg) storage_vg_size_bytes{job=\"storage-vm\"})",
               "refId": "A",
               "instant": true,
               "range": false
             }
           ],
-          "description": "Proxmox CSI attachment slots left across workers (29 per worker).",
+          "description": "Free space in the fullest storage VM volume group (StorageVGLowSpace fires below 15%).",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
+              "unit": "percentunit",
               "color": {
                 "mode": "thresholds"
               },
@@ -377,11 +377,11 @@ data:
                   },
                   {
                     "color": "#f59e0b",
-                    "value": 1
+                    "value": 0.15
                   },
                   {
                     "color": "#22c55e",
-                    "value": 10
+                    "value": 0.3
                   }
                 ]
               }
@@ -915,7 +915,7 @@ data:
         {
           "id": 15,
           "type": "bargauge",
-          "title": "CSI slots free per worker",
+          "title": "Storage VG free per VG",
           "gridPos": {
             "x": 8,
             "y": 25,
@@ -932,9 +932,9 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "homelab:proxmox_csi_slots_free:count",
+              "expr": "storage_vg_free_bytes{job=\"storage-vm\"}",
               "refId": "A",
-              "legendFormat": "{{node}}",
+              "legendFormat": "{{vg}}",
               "instant": true,
               "range": false
             }
@@ -942,7 +942,7 @@ data:
           "fieldConfig": {
             "defaults": {
               "min": 0,
-              "max": 29,
+              "unit": "bytes",
               "color": {
                 "mode": "thresholds"
               },
@@ -950,16 +950,8 @@ data:
                 "mode": "absolute",
                 "steps": [
                   {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "#f59e0b",
-                    "value": 4
-                  },
-                  {
                     "color": "#8b5cf6",
-                    "value": 8
+                    "value": null
                   }
                 ]
               }

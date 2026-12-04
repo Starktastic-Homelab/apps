@@ -74,9 +74,9 @@ Report what ran. The PR's ArgoCD diff preview is the review of record; renders d
   everyone. Open apps bind the `Any account` policy in `blueprints/app-access.yaml`.
 - Traefik sends HSTS with includeSubDomains on websecure and websec-int: every name under starktastic.net and
   benplus.app must keep valid TLS, or browsers refuse it for a year.
-- Retained storage (`infrastructure/system/proxmox-csi/README.md`, `docs/runbooks/`): prebind PVs; grow the
-  PVC, verify, then update the Git PV; never force-detach, recreate images, drop RWOP or prune protection,
-  or fake markers to pass a guard. Each volume takes one of 29 slots per worker; change that with ansible.
+- Retained storage (`infrastructure/base-configs/files/retained-volumes.json`, `docs/runbooks/storage-vm-*.md`):
+  PVs are static and rendered from the inventory; grow a volume with `storage-vm-growth.md`; never force-detach,
+  recreate images, drop RWOP or prune protection, or fake markers to pass a guard.
 - Maintenance holds are an operation-owned AppProject deny window; toggling autosync is not a hold.
 - Renovate never moves a digest kept in a sibling `sha:`/`digest:` key; pin as `tag: <ver>@sha256:…` instead.
   kube-prometheus-stack's Prometheus and Alertmanager must keep `sha:` (the chart copies `tag` into the
@@ -95,8 +95,8 @@ Changing a contract means changing both sides together; see `../CLAUDE.md`.
   `infrastructure/configs/templates/argocd/servicemonitor-chart-metrics.yaml` scrapes them; the argocd
   group in `services/operations/kube-prometheus-stack/manifests/custom-rules.yaml` alerts on them.
 - ↔ ansible: `scripts/sealed-secrets-cert.pem` (ansible seeds the key and pins this file by SHA), worker
-  labels, CSI topology and slots (`infrastructure/system/proxmox-csi/`,
-  `services/operations/kube-prometheus-stack/manifests/proxmox-csi-capacity.yaml`), the
+  labels, the storage VM inventory (`infrastructure/base-configs/files/retained-volumes.json`) and its alerts
+  (`services/operations/kube-prometheus-stack/manifests/storage-vm.yaml`), the
   `infrastructure/base-configs/templates/cert-backup` layout, NFS in `templates/globals.yaml`.
 
 ## Git

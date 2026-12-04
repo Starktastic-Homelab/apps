@@ -28,7 +28,7 @@ image:
   repository: bitnami/postgresql
   tag: "latest@sha256:b418fd5f001c272aad93ac1febf783f543ee45d8e359d58bd5afc3d2a9b62290"
 primary:
-  replicaCount: 1
+  replicaCount: 0
   resourcesPreset: "none"
   resources:
     requests:

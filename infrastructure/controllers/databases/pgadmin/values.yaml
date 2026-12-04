@@ -37,7 +37,7 @@ securityContext:
   fsGroup: null
   runAsUser: 5050
   runAsGroup: 5050
-replicaCount: 1
+replicaCount: 0
 strategy:
   type: Recreate
 # The chart's own policy admits port http from any pod, which would void pgadmin-ingress (ADR 0012).

@@ -22,7 +22,7 @@ controllers:
             spec:
               httpGet:
                 port: 9696
-    replicas: 0
+    replicas: 1
     strategy: Recreate
     serviceAccount:
       name: prowlarr-postgres-completion

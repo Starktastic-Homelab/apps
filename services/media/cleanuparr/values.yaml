@@ -43,7 +43,7 @@ controllers:
             type: HTTP
             path: /health
             port: 11011
-    replicas: 0
+    replicas: 1
     strategy: Recreate
     pod:
       securityContext: {}

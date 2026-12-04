@@ -38,7 +38,7 @@ controllers:
             type: HTTP
             path: /api/v1/status/appdata
             port: 5055
-    replicas: 0
+    replicas: 1
     strategy: Recreate
     serviceAccount:
       name: seerr-postgres-completion

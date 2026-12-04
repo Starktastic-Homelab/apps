@@ -69,7 +69,6 @@ controllers:
               failureThreshold: 30
               periodSeconds: 5
   postgres:
-    replicas: 0
     pod:
       securityContext: {}
       nodeSelector:

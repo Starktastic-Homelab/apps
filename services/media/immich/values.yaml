@@ -180,7 +180,7 @@ persistence:
         main:
           - path: /usr/src/app/upload
   pgdata:
-    existingClaim: immich-postgres-block
+    existingClaim: immich-postgres-iscsi
     advancedMounts:
       postgres:
         main:

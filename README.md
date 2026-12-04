@@ -8,7 +8,7 @@
   <a href="https://github.com/Starktastic-Homelab/apps/actions/workflows/image-scan.yml"><img src="https://github.com/Starktastic-Homelab/apps/actions/workflows/image-scan.yml/badge.svg" alt="image scan"></a>
 </p>
 
-This repository is everything that runs on the homelab's K3s cluster: 16 infrastructure apps and 62
+This repository is everything that runs on the homelab's K3s cluster: 15 infrastructure apps and 62
 services, each one a directory with an `app.yaml`. Argo CD finds the directories by itself, layers shared
 values under every chart and brings the cluster up in four ordered waves. A route, single sign-on, a rate
 limit and an uptime probe are a few lines in that `app.yaml`, not manifests written per app.
@@ -42,7 +42,7 @@ Application manifest to write. Its `templatePatch` reads the fields of that file
 |---|---|---|
 | `crds` | 1 | The Prometheus operator CRDs, so later charts can ship monitors, probes and rules |
 | `foundation` | 4 | Certificates, load balancer addresses, NFS volumes, secret decryption |
-| `controllers` | 10 | Ingress, single sign-on, databases, CrowdSec, block storage, the GPU plugin, Reloader |
+| `controllers` | 9 | Ingress, single sign-on, databases, CrowdSec, block storage, the GPU plugin, Reloader |
 | `services` | 63 | The 62 services, plus Falco |
 
 RollingSync turns automatic sync and self-heal off for these 77 Applications: Argo CD syncs them wave by
@@ -119,7 +119,7 @@ pings healthchecks.io, which sends mail when the pings stop, so a dead Alertmana
 | Path | What it holds |
 |---|---|
 | `bootstrap/appsets/` | The two ApplicationSets |
-| `infrastructure/system/`, `infrastructure/controllers/` | The 16 infrastructure apps |
+| `infrastructure/system/`, `infrastructure/controllers/` | The 15 infrastructure apps |
 | `infrastructure/base-configs/` | PersistentVolumes and claims, and the PostgreSQL and certificate backup CronJobs |
 | `infrastructure/configs/` | Shared IngressRoutes, middlewares, certificates and the Argo CD notification settings |
 | `services/<category>/<app>/` | The 62 services: `app.yaml`, `values.yaml` and an optional `manifests/` |

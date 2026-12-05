@@ -89,7 +89,8 @@ spec:
     - name: ci
       rules:
         - alert: TerraformApplyRunFailed
-          # The metric is 1 on a bad conclusion, and also on a 200 whose body could not be read or parsed.
+          # The metric is 1 on a bad conclusion, and also on a 200 that was not read to the end, was not JSON
+          # or had no workflow_runs list (the expression then errors).
           # for: is longer than one 3m probe interval and shorter than two, so it takes two bad samples.
           expr: probe_failed_due_to_cel{tier="ci"} == 1
           for: 4m
@@ -101,7 +102,7 @@ spec:
               "The newest finished apply.yml run ended in failure, timed_out or startup_failure, or GitHub twice
               returned a 200 that could not be read. See
               https://github.com/Starktastic-Homelab/terraform/actions/workflows/apply.yml. Resolved means a newer run
-              finished, not that anything was fixed."
+              finished or the probe could not read GitHub for a while, not that anything was fixed."
         - alert: CIProbeBlind
           expr: >-
             (probe_success{tier="ci"} == 0 unless probe_failed_due_to_cel{tier="ci"} == 1) or

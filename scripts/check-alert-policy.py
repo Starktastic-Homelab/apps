@@ -359,6 +359,12 @@ assert ci_probe["spec"]["targets"]["staticConfig"]["static"] == [
 assert ci_probe["spec"]["targets"]["staticConfig"]["static"][0] in catalog
 tile = re.search(r'&run_failed\s+string:\s+- level: warn\s+when: regex\s+value: "\^\(([a-z_|]+)\)\$"', catalog)
 assert re.findall(r'"([a-z_]+)"', ci_http["fail_if_body_json_matches_cel"]) == tile.group(1).split("|")
+# The promtool cases below use these labels as text, and nothing else reads the Probe's own labels or the alert keys.
+assert ci_probe["spec"]["targets"]["staticConfig"]["labels"] == {"service": "terraform-apply", "tier": "ci"}
+assert all(
+    r["labels"] == {"severity": "warning"} and set(r["annotations"]) == {"summary", "description"} for r in ci.values()
+)
+assert ci_http["fail_if_body_json_matches_cel"].startswith("body.workflow_runs.exists(r, r.conclusion in [")
 
 CI = 'service="terraform-apply",tier="ci"'
 ci_tests = []

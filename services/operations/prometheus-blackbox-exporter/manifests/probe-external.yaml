@@ -190,3 +190,24 @@ spec:
         service: homepage-admin
         tier: gate-negative
         vhost: auth.internal.starktastic.net
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: ci-terraform-apply
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  interval: 3m
+  module: http_github_run_ok
+  prober:
+    url: prometheus-blackbox-exporter.monitoring:9115
+    scheme: http
+  targets:
+    staticConfig:
+      static:
+        - https://api.github.com/repos/Starktastic-Homelab/terraform/actions/workflows/apply.yml/runs?status=completed&per_page=1
+      labels:
+        service: terraform-apply
+        tier: ci

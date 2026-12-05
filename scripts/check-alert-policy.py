@@ -351,6 +351,8 @@ ci_http = load(BLACKBOX + "values.yaml")["config"]["modules"][ci_probe["spec"]["
 # Two bad samples in a row: longer than one probe interval, shorter than two.
 assert (ci_probe["spec"]["interval"], ci["TerraformApplyRunFailed"]["for"]) == ("3m", "4m")
 assert ci["CIProbeBlind"]["for"] == "6h"
+# The hold bridges an hour of unreadable GitHub and makes a true Resolved that much late: change both together.
+assert ci["TerraformApplyRunFailed"]["keep_firing_for"] == "1h" and "keep_firing_for" not in ci["CIProbeBlind"]
 assert (ci_http["valid_status_codes"], ci_http["follow_redirects"]) == ([200], False)
 # The probe and the Homepage Apply tile read the same URL and call the same conclusions a failure.
 catalog = (ROOT / "homepage/catalog.yaml").read_text()

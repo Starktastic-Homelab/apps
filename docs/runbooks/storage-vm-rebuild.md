@@ -83,7 +83,7 @@ Two terraform PRs, merged back to back. Until the second merges, the storage VM 
    - `storage/terraform.tfvars`: bump `generation` by one;
    - `scripts/tests/test-storage-root.py`: `test_production_tfvars` expects the new generation.
 
-   The title and body name no skip pattern.
+   The title, body and commit messages name no skip pattern.
    Expected CI:
    - `Offline cluster rebuild policy` fails with `failures=2, errors=0`: exactly `test_generation_change_refused` and
      `test_destroy_keeps_unreferenced_disks`, the two tests that assert `prevent_destroy`. Any other failure is a stop.

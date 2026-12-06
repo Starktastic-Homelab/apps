@@ -342,6 +342,59 @@ for series, expected in [
         ],
     })
 
+BLACKBOX = "services/operations/prometheus-blackbox-exporter/"
+ci = {r["alert"]: r for g in load(BLACKBOX + "manifests/prometheus-rules.yaml")["spec"]["groups"]
+      if g["name"] == "ci" for r in g["rules"]}
+ci_probe = next(d for d in yaml.safe_load_all((ROOT / BLACKBOX / "manifests/probe-external.yaml").read_text())
+                if d["metadata"]["name"] == "ci-terraform-apply")
+ci_http = load(BLACKBOX + "values.yaml")["config"]["modules"][ci_probe["spec"]["module"]]["http"]
+# Two bad samples in a row: longer than one probe interval, shorter than two.
+assert (ci_probe["spec"]["interval"], ci["TerraformApplyRunFailed"]["for"]) == ("3m", "4m")
+assert ci["CIProbeBlind"]["for"] == "6h"
+# The hold bridges an hour of unreadable GitHub and makes a true Resolved that much late: change both together.
+assert ci["TerraformApplyRunFailed"]["keep_firing_for"] == "1h" and "keep_firing_for" not in ci["CIProbeBlind"]
+assert (ci_http["valid_status_codes"], ci_http["follow_redirects"]) == ([200], False)
+# The probe and the Homepage Apply tile read the same URL and call the same conclusions a failure.
+catalog = (ROOT / "homepage/catalog.yaml").read_text()
+assert ci_probe["spec"]["targets"]["staticConfig"]["static"] == [
+    "https://api.github.com/repos/Starktastic-Homelab/terraform/actions/workflows/apply.yml/runs?status=completed&per_page=1"]
+assert ci_probe["spec"]["targets"]["staticConfig"]["static"][0] in catalog
+tile = re.search(r'&run_failed\s+string:\s+- level: warn\s+when: regex\s+value: "\^\(([a-z_|]+)\)\$"', catalog)
+assert re.findall(r'"([a-z_]+)"', ci_http["fail_if_body_json_matches_cel"]) == tile.group(1).split("|")
+# The promtool cases below use these labels as text, and nothing else reads the Probe's own labels or the alert keys.
+assert ci_probe["spec"]["targets"]["staticConfig"]["labels"] == {"service": "terraform-apply", "tier": "ci"}
+assert all(
+    r["labels"] == {"severity": "warning"} and set(r["annotations"]) == {"summary", "description"} for r in ci.values()
+)
+assert ci_http["fail_if_body_json_matches_cel"].startswith("body.workflow_runs.exists(r, r.conclusion in [")
+
+CI = 'service="terraform-apply",tier="ci"'
+ci_tests = []
+# Each case is its own test so absent() sees only that case's series.
+for series, expected in [
+    ({"probe_success": 1, "probe_failed_due_to_cel": 0}, {}),  # healthy
+    (  # newest run failed
+        {"probe_success": 0, "probe_failed_due_to_cel": 1},
+        {"TerraformApplyRunFailed": [(f'{{__name__="probe_failed_due_to_cel",{CI}}}', 1)]},
+    ),
+    (  # GitHub down or rate limited
+        {"probe_success": 0, "probe_failed_due_to_cel": 0},
+        {"CIProbeBlind": [(f'{{__name__="probe_success",{CI}}}', 0)]},
+    ),
+    ({}, {"CIProbeBlind": [('{tier="ci"}', 1)]}),  # no series
+]:
+    ci_tests.append({
+        "interval": "1m",
+        "input_series": [{"series": f"{metric}{{{CI}}}", "values": f"{value}x20"} for metric, value in series.items()],
+        "promql_expr_test": [
+            {"expr": expr, "eval_time": "15m",
+             "exp_samples": [{"labels": labels, "value": value} for labels, value in expected.get(name, [])]}
+            for name, expr in [("TerraformApplyRunFailed", ci["TerraformApplyRunFailed"]["expr"]),
+                               ("CIProbeBlind", ci["CIProbeBlind"]["expr"]),
+                               ("BlackboxProbeFailed", blackbox_failed)]
+        ],
+    })
+
 # Tempo only creates the counter on the first poll error; a recovered tenant must clear.
 for tenant, values in [("failing", "0+1x40"), ("recovered", "0+1x10 10+0x30"), ("fine", "0+0x40")]:
     inputs.append({
@@ -500,7 +553,7 @@ subprocess.run(
             "interval": "1m",
             "input_series": inputs,
             "promql_expr_test": checks,
-        }, *crowdsec_tests, *admin_gate_tests, *storage_tests],
+        }, *crowdsec_tests, *admin_gate_tests, *ci_tests, *storage_tests],
     }),
     text=True,
     check=True,

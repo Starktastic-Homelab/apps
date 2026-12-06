@@ -130,7 +130,8 @@ tiles:
                 when: gte
                 value: 3
   # Blackbox probes by tier (prometheus-blackbox-exporter/manifests/probe-external.yaml). Red mirrors the critical
-  # rules, BlackboxExternalDepDown and the AdminGate* set; everything else is BlackboxProbeFailed, a warning.
+  # rules, BlackboxExternalDepDown and the AdminGate* set; tier ci has its own two warnings (TerraformApplyRunFailed,
+  # CIProbeBlind); everything else is BlackboxProbeFailed, a warning.
   # Traefik's host comes from infrastructure/configs, not a services app.yaml: nothing derives.
   edge-wan:
     name: Edge & WAN

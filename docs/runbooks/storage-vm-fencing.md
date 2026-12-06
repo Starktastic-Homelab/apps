@@ -2,8 +2,9 @@
 
 How to read `storage-fencer`, and how to fence and unfence a worker by hand (ADR 0017, Hang policy and old-writer
 exclusion). Automatic fencing ships held: `hold_fence` stays on `retained`, and the manual fence is the only fence
-until a later decision turns automatic fencing on (Ben, 2026-11-21). The rule never changes: **never move a volume
-without proof that the old writer is cut off.**
+until a later decision turns automatic fencing on (Ben, 2026-11-21). `hold_fence` stays on `retained` after
+Retirement (Proxmox CSI removed 2026-12-04, its Proxmox identity 2026-12-06), so the manual fence is still the only
+fence. The rule never changes: **never move a volume without proof that the old writer is cut off.**
 
 Where commands run:
 - `[S]`: root on the storage VM, `qm guest exec <D1:storage_vmid>` from pve through the helper. ASCII only, no `$`,
@@ -37,8 +38,8 @@ The taint is exactly `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute` 
    runs every 15 s and logs one reason line per worker that is not Ready:
    - `<node>: not-ready-too-short` or `<node>: watch-too-short`: NotReady for less than 300 s, counted from the later
      of the NotReady time and the fencer's watch start (F18);
-   - `<node>: foreign-va`: the worker still holds a VolumeAttachment of another driver (Proxmox CSI until
-     Retirement). The fencer never taints it;
+   - `<node>: foreign-va`: the worker still holds a VolumeAttachment of another driver (none since
+     Retirement removed Proxmox CSI). The fencer never taints it;
    - `<node>: hold_fence` (or `hold_create`): the hold blocks the new fence. Task 3.10 (2026-11-26): the worker was
      NotReady 52 s after `qm stop`, `not-ready-too-short` until NotReady plus 300 s, then `hold_fence` from about
      6 min after the stop;
@@ -89,9 +90,7 @@ workers NotReady).
      logs `settled on bootID <id>`, `proven` and `tainted <node>` (Task 3.10: 7 s after the CLI returned). If the
      taint is already there, skip the next line. No `tainted <node>` within about 1 min: read the journal for the
      reason (`error: API:`, `held for over 120 s`, `error: loop:`) and bring it to Ben before any hand taint.
-   - Before Retirement the worker still holds Proxmox CSI volumes: follow "Migration-only qm stop before the taint"
-     instead.
-   - After Retirement: `[K]` `taint node <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`. **Ben OK.**
+   - `[K]` `taint node <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`. **Ben OK.**
      `(not rehearsed)`
 4. Expected after the taint: the worker's pods are evicted and force-detached, and they start on the other worker.
    The first mount waits for MMP (about 42 s, up to about 720 s on slow storage): the new worker's kernel logs
@@ -102,7 +101,8 @@ workers NotReady).
 
 ## Planned drill or maintenance: cordon first
 
-Before Retirement, for a planned stop of a worker that holds Proxmox CSI volumes (Task 3.10, 2026-11-26). Moving those
+Written before Retirement, for a planned stop of a worker that held Proxmox CSI volumes (Task 3.10, 2026-11-26). Since
+Retirement no worker holds one, so step 2 passes at once and the cordon only moves pods ahead of the stop. Moving those
 pods first leaves no foreign VolumeAttachment, so the running fencer taints by itself, after its proof, and only the
 retained volumes are force-detached; no Proxmox CSI disk is.
 
@@ -123,24 +123,6 @@ stays until a rebalance (step 4): `StorageWorkerFenced` for the node, the Proxmo
 alerts, `KubePodNotReady`, `KubeDeploymentReplicasMismatch` and `BlackboxProbeFailed` for the Pending apps,
 `TargetDown` for the stopped worker's DaemonSets. `StorageFenceFailed` or `NodeOutOfServiceTaintStuck` is not
 expected.
-
-## Migration-only qm stop before the taint
-
-Until Retirement only (Ben, 2026-11-21, accepted for the migration). The taint force-detaches every driver's volumes,
-and the storage fence proves nothing about Proxmox CSI disks.
-
-1. `[K]` `get volumeattachments -o jsonpath='{range .items[*]}{.spec.attacher} {.spec.nodeName}{"\n"}{end}'`
-   `(not rehearsed)`. If the worker has any VolumeAttachment whose attacher is not
-   `org.democratic-csi.node-manual`, go on. If not, use "Manual fence" step 3 as after Retirement.
-2. `[P]` `qm stop <vmid>`. **Ben OK.** A hard stop of a worker that is still alive loses its unfsynced writes, as in
-   a crash.
-3. `[P]` `qm status <vmid> --verbose`. Expected: `status: stopped` and `qmpstatus: stopped` (lab B6 Step 10b). Not
-   `running`, and not `qmpstatus: paused`. If the stop fails, do not taint: the host reboot is the last resort.
-4. `[K]` `taint node <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`. **Ben OK.**
-   `(not rehearsed)`
-5. Expected: PodGC removes the old pods. The retained pods restage on the other worker after the MMP wait. Proxmox CSI
-   pods reschedule there too; any that the other worker has no free slot for stay Pending until the worker is back.
-   Record them.
 
 ## Manual unfence
 
@@ -163,10 +145,7 @@ that really rebooted needs no manual unfence: the loop does it when the worker i
 4. `[K]` `get node <node> -o jsonpath='{.spec.taints}'`: no out-of-service taint. Only if one is left, and `status`
    shows no tag for the node: `[K]` `taint node <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute-`.
    **Ben OK.** `(not rehearsed)`
-5. Before Retirement, check the disks first: `[P]` `qm config <vmid>` has no `scsiN:` line, and `[K]` the worker has
-   no Proxmox CSI VolumeAttachment. A disk still attached to the stopped VM would come back with it while its pod runs
-   elsewhere: do not start, bring it to Ben.
-6. `[P]` `qm start <vmid>`. **Ben OK.**
+5. `[P]` `qm start <vmid>`. **Ben OK.**
    Expected: the worker Ready on a new bootID (Task 3.10: 11 s after `qm start` returned); `[S]`
    `storage-fencer status` shows `"fenced": {}` and the new bootID in the history. Pods do not move back on their
    own. Delete `UnexpectedAdmissionError` GPU pods by name (memory `gpu-admission-race`), **Ben OK**.

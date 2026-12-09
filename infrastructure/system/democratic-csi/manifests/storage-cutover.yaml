@@ -3,7 +3,8 @@
 # Read: what the tool lists and what apply GETs. Create: PVs cluster-wide; PVCs, ConfigMaps and Jobs only in the
 # cutover namespaces (a Job is a pod spec). No patch or update, so an apply never changes a live object; no delete,
 # teardowns stay on the master's admin kubectl; no secrets. No token Secret: Ben mints a bound, expiring token with
-# `kubectl create token`. Deleted with the tool in Task 5.9.
+# `kubectl create token`. Deleted with the tool in Task 5.9. The namespaced RoleBindings to storage-cutover-create
+# live in infrastructure/base-configs/templates/storage-cutover-rolebindings.yaml (see there why).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -55,73 +56,3 @@ rules:
   - apiGroups: [batch]
     resources: [jobs]
     verbs: [create]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: storage-cutover-create
-  namespace: databases
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: storage-cutover-create
-subjects:
-  - kind: ServiceAccount
-    name: storage-cutover
-    namespace: democratic-csi
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: storage-cutover-create
-  namespace: home-automation
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: storage-cutover-create
-subjects:
-  - kind: ServiceAccount
-    name: storage-cutover
-    namespace: democratic-csi
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: storage-cutover-create
-  namespace: media
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: storage-cutover-create
-subjects:
-  - kind: ServiceAccount
-    name: storage-cutover
-    namespace: democratic-csi
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: storage-cutover-create
-  namespace: monitoring
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: storage-cutover-create
-subjects:
-  - kind: ServiceAccount
-    name: storage-cutover
-    namespace: democratic-csi
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: storage-cutover-create
-  namespace: operations
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: storage-cutover-create
-subjects:
-  - kind: ServiceAccount
-    name: storage-cutover
-    namespace: democratic-csi

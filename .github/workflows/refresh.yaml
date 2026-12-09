@@ -159,7 +159,7 @@ jobs:
       - name: Setup ArgoCD CLI
         if: steps.guard.outputs.scope != 'skip'
         # renovate: datasource=github-tags depName=clowdhaus/argo-cd-action
-        uses: clowdhaus/argo-cd-action@6a1ebfc8ae0c4735250f7f3417444b9d84e944b9  # main
+        uses: clowdhaus/argo-cd-action@f6aa6fa5b839b45c50f26140ca844d977fb27572  # main
         with:
           command: version
           options: --client

@@ -52,7 +52,8 @@ the URL path (`MCP_SECRET_PATH`). Upstream's `SECURITY.md` says any peer that ca
 - **Rotation.** Make a new path (it must start with `/`) and password, reseal both secrets with `scripts/seal.sh`
   (`ha-mcp-basic-auth` holds one key, `users`, with one htpasswd line), give the client the same values, and merge:
   Reloader restarts the pod. Deleting the `claude-mcp` user revokes the token at once.
-- **Upkeep.** ghcr images never automerge here, so each ha-mcp release is a hand-merged Renovate PR, about every two
-  weeks. Upstream supports only the current Home Assistant stable: do not let either pin fall far behind the other.
+- **Upkeep.** ha-mcp has its own `automerge: false` rule in `renovate.json` (Ben, 2026-12-09), so each release is a
+  hand-merged Renovate PR, about every two weeks. Upstream supports only the current Home Assistant stable: do not let
+  either pin fall far behind the other.
 - ha-mcp's file and YAML tools need its custom component inside Home Assistant. It is not installed.
 - Renaming the Application unselects the pod from the policy, as in ADR 0013.

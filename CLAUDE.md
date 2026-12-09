@@ -13,7 +13,15 @@ ArgoCD with a root app watching `bootstrap/`); the system overview is `../CLAUDE
 - Every Application has `prune: true` plus the resources finalizer: deleting or renaming an app dir, or
   changing its `name`, deletes its resources; deleting an ApplicationSet file cascades to all its apps.
   Storage objects survive only through their `Prune=false,Delete=false` sync-option annotations.
-- Renovate automerges minor/patch/digest updates after 3 days (rules in `renovate.json`): that's a deploy.
+- Renovate merges its own PRs, and each merge is a deploy. It merges only in the `renovate.json` windows
+  (Asia/Jerusalem): leaf apps 23:00-06:00 Sunday night to Friday morning; platform (`infrastructure/`, `bootstrap/`,
+  kube-prometheus-stack, loki, alloy, tempo, alertmanager-ntfy, ntfy, the python image group) Sunday-Thursday
+  18:00-21:00. Docker Hub images and charts soak 3 days; ghcr/lscr/quay releases can't be dated, so only their patch
+  and digest updates merge themselves. Platform minors, every major and the apps with a manual rule (Home Assistant,
+  immich, zigbee2mqtt, ha-mcp, qbittorrent, postgres pod, authentik, intel, democratic-csi, ...) wait for a person.
+- Renovate freeze switch: maintenance that overlaps a merge window first merges a PR appending, as the last
+  packageRule, `{"description": "FREEZE <date>: no auto-merge until <event>. Last rule, so it wins. Revert after.",
+  "matchPackageNames": ["*"], "automerge": false}`, and reverts it afterwards (the #1879 pattern).
 - `format.yaml` pushes commits to PR branches; pull before pushing.
 
 ## Commands
@@ -80,7 +88,8 @@ Report what ran. The PR's ArgoCD diff preview is the review of record; renders d
 - Maintenance holds are an operation-owned AppProject deny window; toggling autosync is not a hold.
 - Renovate never moves a digest kept in a sibling `sha:`/`digest:` key; pin as `tag: <ver>@sha256:…` instead.
   kube-prometheus-stack's Prometheus and Alertmanager must keep `sha:` (the chart copies `tag` into the
-  operator's `version:`), so their tag PRs fail `check-image-digests.py` until someone sets the new digest.
+  operator's `version:`); a custom manager moves tag and `sha:` together through the `# renovate: ... digest=sha256:...`
+  comment above each `sha:`. Keep that comment and `sha:` in step if you edit them by hand.
 - Only PostgreSQL and TLS certs are backed up. FlareSolverr image changes need the Falco exception (`docs/operations/operator-notes.md`).
 - Record decisions as ADRs (`docs/adr/`). `docs/superpowers/`, `docs/handoffs/`, `BACKLOG.md` are history.
 

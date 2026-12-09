@@ -13,6 +13,8 @@ controllers:
           ND_ENABLESHARING: "true"
           ND_EXTAUTH_TRUSTEDSOURCES: 10.42.0.0/16
           ND_EXTAUTH_USERHEADER: X-authentik-username
+          # 0.65.0 dropped lastfm from the default agents (deezer,listenbrainz); keep its artist info.
+          ND_AGENTS: deezer,listenbrainz,lastfm
         envFrom:
           - secretRef:
               name: navidrome-lastfm-secret

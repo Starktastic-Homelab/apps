@@ -42,10 +42,11 @@
       "minimumReleaseAge": "7 days"
     },
     {
-      "description": "No soak for images outside Docker Hub (ghcr.io, lscr.io, quay.io, any other registry host). The docker datasource reads release dates only from Docker Hub, and since Renovate 42 a minimumReleaseAge treats an undated release as pending forever, so these updates never passed renovate/stability-days. Their patch and digest updates merge themselves in the night lane with no soak; minor updates stay manual (next rule).",
+      "description": "No soak for images outside Docker Hub (ghcr.io, lscr.io, quay.io, any other registry host). The docker datasource reads release dates only from Docker Hub, and since Renovate 42 a minimumReleaseAge treats an undated release as pending forever, so these updates never passed renovate/stability-days. Their patch and digest updates merge themselves in the night lane with no soak; minor updates stay manual (next rule). Patches get their own PR (separateMinorPatch), so a minor waiting for a hand merge (next rule) never holds them back.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^[^/]+[.:][^/]*//", "!/^(docker\\.io|registry-1\\.docker\\.io|index\\.docker\\.io)//"],
-      "minimumReleaseAge": null
+      "minimumReleaseAge": null,
+      "separateMinorPatch": true
     },
     {
       "description": "Minor updates of images outside Docker Hub stay manual: they get no soak (previous rule), so only patch and digest updates merge themselves.",
@@ -81,7 +82,7 @@
       "allowedVersions": "!/^2\\.14\\.3$/"
     },
     {
-      "description": "Platform: shared services (everything under infrastructure/), the app-template default chart every app uses (bootstrap/), and the monitoring and alert path (kube-prometheus-stack, loki, alloy, tempo, alertmanager-ntfy, ntfy). A bump here restarts something many apps depend on, so it merges only in Ben's Sun-Thu 18:00-21:00 slot, when someone is around to see it, not in the night lane.",
+      "description": "Platform: shared services (everything under infrastructure/), the app-template default chart every app uses (bootstrap/), and the monitoring and alert path (kube-prometheus-stack, loki, alloy, tempo, alertmanager-ntfy, ntfy). A bump here restarts something many apps depend on, so it merges only in Ben's Sun-Thu 18:00-21:00 slot, when someone is around to see it, not in the night lane. Patches get their own PR (separateMinorPatch), so a platform minor waiting for a hand merge (next rule) never holds them back.",
       "matchFileNames": [
         "infrastructure/**",
         "bootstrap/**",
@@ -92,7 +93,8 @@
         "services/operations/alertmanager-ntfy/**",
         "services/operations/ntfy/**"
       ],
-      "automergeSchedule": ["* 18-20 * * 0-4"]
+      "automergeSchedule": ["* 18-20 * * 0-4"],
+      "separateMinorPatch": true
     },
     {
       "description": "Platform minor updates stay manual; platform patch and digest updates merge themselves in the slot (previous rule). Majors are manual everywhere except the GitHub Actions group, which auto-merges every update type after 7 days.",

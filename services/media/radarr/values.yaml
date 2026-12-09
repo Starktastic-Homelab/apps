@@ -4,7 +4,7 @@ controllers:
       main:
         image:
           repository: lscr.io/linuxserver/radarr
-          tag: 7.0.3.10918-ls329@sha256:77dff080a4596fc5d13ed3af0753aa34747d7b600b8d7b831b6f5bb9e1cbeb9b
+          tag: 7.0.3.10918-ls330@sha256:aadd795db4c32fd8a94afce373491d37e8030a1c876b845b5eb37f18e79b9bda
         env:
           RADARR__SERVER__ALLOWEDHOSTS: radarr,radarr.media,radarr.internal.starktastic.net
           # Trust Traefik's X-Forwarded-For from the pod network, or every ingress request needs the app's own login.

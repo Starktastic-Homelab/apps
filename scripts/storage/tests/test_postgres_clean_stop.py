@@ -14,6 +14,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 PRIMARY = yaml.safe_load((ROOT / 'infrastructure/controllers/databases/postgres/values.yaml').read_text())['primary']
 DRAIN_TIMEOUT = 120
+# Kubelet graceful node shutdown (configz on the workers): 1m30s total, 40s reserved for critical pods, so a
+# non-critical pod such as this one gets 50 s on a host reboot or qmshutdown, whatever its own grace says.
+NODE_SHUTDOWN_BUDGET = 90 - 40
 
 
 class PostgresCleanStopTests(unittest.TestCase):
@@ -29,6 +32,7 @@ class PostgresCleanStopTests(unittest.TestCase):
         cmd = PRIMARY['lifecycleHooks']['preStop']['exec']['command']
         wait = int(cmd[cmd.index('-t') + 1])
         self.assertLess(wait, grace)
+        self.assertLess(wait, NODE_SHUTDOWN_BUDGET)
         self.assertLess(grace, DRAIN_TIMEOUT)
 
 

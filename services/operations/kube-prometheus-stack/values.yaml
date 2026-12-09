@@ -100,6 +100,7 @@ prometheus:
               storage: 16Gi
           volumeName: prometheus
     image:
+      # renovate: datasource=docker depName=quay.io/prometheus/prometheus digest=sha256:9764044e09eb2c9e1abdb12d0f0188d4efb7384b0262d3c080f0fc59045c89ba
       sha: 9764044e09eb2c9e1abdb12d0f0188d4efb7384b0262d3c080f0fc59045c89ba
       registry: quay.io
       repository: prometheus/prometheus
@@ -186,6 +187,7 @@ alertmanager:
     secrets:
       - alertmanager-healthchecks
     image:
+      # renovate: datasource=docker depName=quay.io/prometheus/alertmanager digest=sha256:03d4e362b9948eee910802ddac55f9175b320862a2de1fdef5206c3213875a09
       sha: 03d4e362b9948eee910802ddac55f9175b320862a2de1fdef5206c3213875a09
       registry: quay.io
       repository: prometheus/alertmanager

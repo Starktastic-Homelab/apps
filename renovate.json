@@ -2,8 +2,8 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", ":enablePreCommit"],
   "timezone": "Asia/Jerusalem",
-  "schedule": ["after 10pm every weekday", "before 6am every weekday", "every weekend"],
-  "platformAutomerge": true,
+  "automergeSchedule": ["* 23 * * 0-4", "* 0-5 * * 1-5"],
+  "platformAutomerge": false,
   "vulnerabilityAlerts": {
     "labels": ["security"],
     "minimumReleaseAge": "7 days"
@@ -42,10 +42,16 @@
       "minimumReleaseAge": "7 days"
     },
     {
-      "description": "No soak and no auto-merge for images outside Docker Hub (ghcr.io, lscr.io, quay.io, any other registry host). The docker datasource reads release dates only from Docker Hub, and since Renovate 42 a minimumReleaseAge treats an undated release as pending forever: these updates sat under Pending Status Checks until ticked, renovate/stability-days never passed and none ever auto-merged. Open their PRs at once and merge by hand; to auto-merge one, add a later rule for it with automerge true (it gets no soak).",
+      "description": "No soak for images outside Docker Hub (ghcr.io, lscr.io, quay.io, any other registry host). The docker datasource reads release dates only from Docker Hub, and since Renovate 42 a minimumReleaseAge treats an undated release as pending forever, so these updates never passed renovate/stability-days. Their patch and digest updates merge themselves in the night lane with no soak; minor updates stay manual (next rule).",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^[^/]+[.:][^/]*//", "!/^(docker\\.io|registry-1\\.docker\\.io|index\\.docker\\.io)//"],
-      "minimumReleaseAge": null,
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Minor updates of images outside Docker Hub stay manual: they get no soak (previous rule), so only patch and digest updates merge themselves.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^[^/]+[.:][^/]*//", "!/^(docker\\.io|registry-1\\.docker\\.io|index\\.docker\\.io)//"],
+      "matchUpdateTypes": ["minor"],
       "automerge": false
     },
     {
@@ -73,6 +79,35 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/koenkk/zigbee2mqtt"],
       "allowedVersions": "!/^2\\.14\\.3$/"
+    },
+    {
+      "description": "Platform: shared services (everything under infrastructure/), the app-template default chart every app uses (bootstrap/), and the monitoring and alert path (kube-prometheus-stack, loki, alloy, tempo, alertmanager-ntfy, ntfy). A bump here restarts something many apps depend on, so it merges only in Ben's Sun-Thu 18:00-21:00 slot, when someone is around to see it, not in the night lane.",
+      "matchFileNames": [
+        "infrastructure/**",
+        "bootstrap/**",
+        "services/operations/kube-prometheus-stack/**",
+        "services/operations/loki/**",
+        "services/operations/alloy/**",
+        "services/operations/tempo/**",
+        "services/operations/alertmanager-ntfy/**",
+        "services/operations/ntfy/**"
+      ],
+      "automergeSchedule": ["* 18-20 * * 0-4"]
+    },
+    {
+      "description": "Platform minor updates stay manual; platform patch and digest updates merge themselves in the slot (previous rule). Majors are manual everywhere.",
+      "matchFileNames": [
+        "infrastructure/**",
+        "bootstrap/**",
+        "services/operations/kube-prometheus-stack/**",
+        "services/operations/loki/**",
+        "services/operations/alloy/**",
+        "services/operations/tempo/**",
+        "services/operations/alertmanager-ntfy/**",
+        "services/operations/ntfy/**"
+      ],
+      "matchUpdateTypes": ["minor"],
+      "automerge": false
     },
     {
       "description": "Never auto-merge the Intel device plugins operator chart or the GPU plugin image. The operator builds the plugin DaemonSet at runtime, so the ArgoCD diff preview never shows it, and the two packages must move together (the operator rejects a plugin image older than itself, and the plugin's flags follow the operator's mounts). Operator 0.37.2 added -prefix=/host but kept the old /dev/dri mounts on upgrade (intel/intel-device-plugins-for-kubernetes#2416, fixed in 0.37.3), so both workers advertised 0 gpu.intel.com/i915 for 44 h (2026-12-01 to 12-03). Bump both in one PR and check the DaemonSet and i915 capacity after the sync (infrastructure/system/intel-device-operator/README.md). No datasource match: the chart is a helm datasource, the image docker.",
@@ -143,10 +178,11 @@
       "enabled": false
     },
     {
-      "description": "Group every python digest pin (retained-startup guards, PostgreSQL completion gates, the enrollment generator, tools) into one PR, so all pins move to one digest together. A digest-only pin tracks python:latest.",
+      "description": "Group every python digest pin (retained-startup guards, PostgreSQL completion gates, the enrollment generator, tools) into one PR, so all pins move to one digest together. A digest-only pin tracks python:latest. Merges in the platform slot: one bump restarts every retained-startup guard and completion-gate init container across the cluster.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["python"],
-      "groupName": "python image"
+      "groupName": "python image",
+      "automergeSchedule": ["* 18-20 * * 0-4"]
     },
     {
       "description": "Retained Stirling H2 filename and engine need storage-format review before an image update",
@@ -155,8 +191,20 @@
       "automerge": false
     },
     {
-      "description": "TEMPORARY hold (2026-12-09): no auto-merge of anything until terraform#264 (Task 5.11 Step 8 template rollout) has merged and every app is Healthy again. Last rule, so it wins over every automerge above. Revert this rule after the rollout.",
-      "matchPackageNames": ["*"],
+      "description": "kube-prometheus-stack Prometheus and Alertmanager are owned by the kube-prometheus-stack custom manager below, which moves tag and sha together; helm-values would bump tag alone and keep the old digest running.",
+      "matchManagers": ["helm-values"],
+      "matchPackageNames": ["quay.io/prometheus/prometheus", "quay.io/prometheus/alertmanager"],
+      "enabled": false
+    },
+    {
+      "description": "Manual only (Ben, 2026-12-09). Until now these were manual only through the blanket non-Docker-Hub rule: the immich group can split on a ghcr 429 and merge the server without ML; Zigbee2MQTT 2.14.3 (a patch) broke the dongle; ha-mcp has admin on Home Assistant (ADR 0022); qBittorrent is held at 5.2.x. File-scoped so every image and chart in these apps is covered.",
+      "matchFileNames": [
+        "services/media/immich/**",
+        "services/home-automation/zigbee2mqtt/**",
+        "services/home-automation/ha-mcp/**",
+        "services/media/qbittorrent/**",
+        "services/media/qbittorrent-ru/**"
+      ],
       "automerge": false
     }
   ],
@@ -226,6 +274,15 @@
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s+git clone --depth 1 --branch (?<currentValue>\\S+)"
       ],
       "datasourceTemplate": "{{datasource}}"
+    },
+    {
+      "description": "kube-prometheus-stack Prometheus and Alertmanager image blocks (values.yaml keys sha, registry, repository, tag). The chart prepends @sha256: to a bare-hex sha: and copies tag into the operator version:, so neither tag@digest nor a prefixed sha works. The # renovate comment carries the prefixed digest Renovate compares; the template rewrites comment, sha and tag together.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^services/operations/kube-prometheus-stack/values\\.yaml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+) digest=(?<currentDigest>sha256:[a-f0-9]{64})\\n(?<indentation>[ \\t]*)sha: [a-f0-9]{64}\\n[ \\t]*registry: \\S+\\n[ \\t]*repository: \\S+\\n[ \\t]*tag: (?<currentValue>\\S+)"
+      ],
+      "autoReplaceStringTemplate": "# renovate: datasource=docker depName={{{depName}}} digest={{#if newDigest}}{{{newDigest}}}{{else}}{{{currentDigest}}}{{/if}}\n{{{indentation}}}sha: {{#if newDigest}}{{{replace 'sha256:' '' newDigest}}}{{else}}{{{replace 'sha256:' '' currentDigest}}}{{/if}}\n{{{indentation}}}registry: quay.io\n{{{indentation}}}repository: {{{replace 'quay.io/' '' depName}}}\n{{{indentation}}}tag: {{#if newValue}}{{{newValue}}}{{else}}{{{currentValue}}}{{/if}}"
     }
   ]
 }

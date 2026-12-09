@@ -178,7 +178,7 @@
       "enabled": false
     },
     {
-      "description": "Group every python digest pin (retained-startup guards, PostgreSQL completion gates, the enrollment generator, tools) into one PR, so all pins move to one digest together. A digest-only pin tracks python:latest. Merges in the platform slot: one bump restarts every retained-startup guard and completion-gate init container across the cluster.",
+      "description": "Group every python digest pin (retained-startup guards, PostgreSQL completion gates, the enrollment generator, tools) into one PR, so all pins move to one digest together. A digest-only pin tracks python:latest. Its window is the platform slot (one bump restarts every retained-startup guard and completion-gate init container), but it stays manual in practice: Renovate auto-merges a branch only if every file in it allows it, and the postgres pod, Home Assistant and manual-list rules cover some of its files.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["python"],
       "groupName": "python image",

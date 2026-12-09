@@ -15,10 +15,11 @@ ArgoCD with a root app watching `bootstrap/`); the system overview is `../CLAUDE
   Storage objects survive only through their `Prune=false,Delete=false` sync-option annotations.
 - Renovate merges its own PRs, and each merge is a deploy. It merges only in the `renovate.json` windows
   (Asia/Jerusalem): leaf apps 23:00-06:00 Sunday night to Friday morning; platform (`infrastructure/`, `bootstrap/`,
-  kube-prometheus-stack, loki, alloy, tempo, alertmanager-ntfy, ntfy, the python image group) Sunday-Thursday
-  18:00-21:00. Docker Hub images and charts soak 3 days; ghcr/lscr/quay releases can't be dated, so only their patch
-  and digest updates merge themselves. Platform minors, every major and the apps with a manual rule (Home Assistant,
-  immich, zigbee2mqtt, ha-mcp, qbittorrent, postgres pod, authentik, intel, democratic-csi, ...) wait for a person.
+  kube-prometheus-stack, loki, alloy, tempo, alertmanager-ntfy, ntfy) Sunday-Thursday 18:00-21:00. Docker Hub images
+  and charts soak 3 days; ghcr/lscr/quay releases can't be dated, so only their patch and digest updates merge
+  themselves. Platform minors, every major and the apps with a manual rule (Home Assistant, immich, zigbee2mqtt,
+  ha-mcp, qbittorrent, postgres pod, authentik, intel, democratic-csi, ...) wait for a person. A branch merges itself
+  only if every file in it allows it, so the python image group (guard pins in those apps too) stays manual.
 - Renovate freeze switch: maintenance that overlaps a merge window first merges a PR appending, as the last
   packageRule, `{"description": "FREEZE <date>: no auto-merge until <event>. Last rule, so it wins. Revert after.",
   "matchPackageNames": ["*"], "automerge": false}`, and reverts it afterwards (the #1879 pattern).

@@ -238,9 +238,9 @@
       "datasourceTemplate": "{{datasource}}"
     },
     {
-      "description": "Every python digest pin: app-template `repository: python` + `digest:` (which helm-values skips, as it needs a tag), `python@sha256:` strings in values, manifests and string blocks, and the enrollment generator's literal.",
+      "description": "Every python digest pin (repo-root templates/ included; tests read the digest from the source, since Renovate skips tests/ dirs): app-template `repository: python` + `digest:` (which helm-values skips, as it needs a tag), `python@sha256:` strings in values, manifests and string blocks, and the enrollment generator's literal.",
       "customType": "regex",
-      "managerFilePatterns": ["/^(infrastructure|services)/.*\\.yaml$/", "/^scripts/.*\\.py$/"],
+      "managerFilePatterns": ["/^(infrastructure|services|templates)/.*\\.yaml$/", "/^scripts/.*\\.py$/"],
       "matchStrings": [
         "repository: \"?python\"?\\n\\s+digest: \"?(?<currentDigest>sha256:[a-f0-9]{64})",
         "['\"\\s]python@(?<currentDigest>sha256:[a-f0-9]{64})"

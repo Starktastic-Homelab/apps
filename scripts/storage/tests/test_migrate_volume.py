@@ -23,7 +23,7 @@ import migrate_volume as mv  # noqa: E402
 
 SCRIPT = HERE / 'copy_volume.sh'
 COPY_IMAGE = 'ghcr.io/democratic-csi/democratic-csi:v1.9.5@sha256:fc3b7d7ed3a616714139525075312758e23a5d425ffb539ad12c9bd20fb6001f'
-PY_IMAGE = 'python@sha256:8c9a3bf2d6dea60d60a2ae2a07c2b2fb1e7d8daed64b146b6792c74ae0d62ac4'
+PY_IMAGE = mv.PY_IMAGE  # Renovate skips tests/ dirs, so the digest lives only in the source
 OLD = 'homelab//k3s-block/9999/vm-9999-tempo.raw'
 AFFINITY = {'required': {'nodeSelectorTerms': [{'matchExpressions': [
     {'key': 'topology.kubernetes.io/region', 'operator': 'In', 'values': ['homelab']},

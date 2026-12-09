@@ -32,7 +32,9 @@ inv = module('check_retained', 'scripts/check-retained-inventory.py')
 
 APPSET = 'bootstrap/appsets/cluster-apps.yaml'
 IMAGE = {'repository': 'nginx', 'tag': '1'}
-PYTHON = 'python@sha256:8c9a3bf2d6dea60d60a2ae2a07c2b2fb1e7d8daed64b146b6792c74ae0d62ac4'
+# Renovate skips tests/ dirs, so the digest lives only in the template.
+PYTHON = 'python@' + yaml.safe_load((ROOT / 'templates/retained-guard.yaml').read_text())['controllers']['main'][
+    'initContainers']['0-retained-guard']['image']['digest']
 
 
 def entry(i='f1-flagged', namespace='media', claim=None, origin='new', **kw):

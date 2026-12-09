@@ -153,6 +153,11 @@
       "matchPackageNames": ["stirlingtools/stirling-pdf"],
       "matchFileNames": ["services/operations/stirling-pdf/values.yaml"],
       "automerge": false
+    },
+    {
+      "description": "TEMPORARY hold (2026-12-09): no auto-merge of anything until terraform#264 (Task 5.11 Step 8 template rollout) has merged and every app is Healthy again. Last rule, so it wins over every automerge above. Revert this rule after the rollout.",
+      "matchPackageNames": ["*"],
+      "automerge": false
     }
   ],
   "customManagers": [

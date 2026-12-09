@@ -42,9 +42,10 @@ Read-only, at T-30 min (`f2rows.py gate`, saved as `pre.txt`, plus the `rows-pre
 
 1. **The slot** (Ben). Compute it in UTC, then convert:
    - outside every backup window (step 2);
-   - Monday to Friday, the start at hh:12-hh:30 Asia/Jerusalem, between 07:12 and 20:30. Renovate auto-merges
-     weekdays after 22:00 and before 06:00 and all weekend (`renovate.json`), and its required checks need no
-     self-hosted runner;
+   - Monday to Friday, the start at hh:12-hh:30 Asia/Jerusalem, between 07:12 and 20:30. Renovate merges itself
+     in its `renovate.json` windows: leaf apps 23:00-06:00 Sunday night to Friday morning, platform patches
+     Sunday-Thursday 18:00-21:00. A slot that overlaps a window first merges the freeze PR (apps `CLAUDE.md`).
+     Its required checks need no self-hosted runner;
    - never in the 09, 15 or 21 hours, nor in the hour that holds 10:05 UTC (`storage-expiry.yml`: 12 IST in winter,
      13 in summer). The reboot then spans no `:00` (the hourly health fails until `usbbk-import` is done) and no
      TrueNAS `:30` run;
@@ -69,7 +70,9 @@ Read-only, at T-30 min (`f2rows.py gate`, saved as `pre.txt`, plus the `rows-pre
 3. `[W]` `gh run list --status in_progress` and `--status queued` in all five repos: empty (F2: one stale apps
    "Validate manifests" run from 2026-08-06 shows queued or in progress; it is a zombie). The newest `storage.yml` run
    has completed.
-   `gh pr list --json number,autoMergeRequest` in all five: no auto-merge.
+   apps: the freeze PR is on main if the slot overlaps a Renovate window, and
+   `gh pr list -R Starktastic-Homelab/apps --author app/renovate --state merged --search "merged:>=<T-1h UTC>"` is
+   empty. (Renovate merges itself, so `autoMergeRequest` is always null and cannot show it.)
 4. `[R]` the maintenance lock is `FREE`: `/var/lib/homelab-maintenance/operation.json` does not exist.
    `pgrep -c -x Runner.Worker` is 0 and `pgrep -c -x Runner.Listener` is 1.
 5. `[P]` startup, for every guest in `qm list`: `qm config <vmid> | grep -E "^(startup|onboot):"`:
@@ -105,7 +108,7 @@ Read-only, immediately before the reboot (`f2rows.py regate` plus the `[W]` read
 any hit (F2 did not save its T-2 `[W]` reads in `regate.txt`; save them there):
 - the clock is still inside the slot (Gate step 1);
 - `[W]` nothing in progress or queued in the five repos (the 2026-08-06 zombie aside), the newest `storage.yml` run
-  has completed with `updatedAt` after hh:05 UTC, and no PR has auto-merge;
+  has completed with `updatedAt` after hh:05 UTC, and no Renovate PR merged in apps since the gate;
 - `[R]` lock `FREE` and `Runner.Worker` 0;
 - `[P]` nothing busy and the timers as in Gate step 2;
 - each retained writer's last `ack`, re-read now (F2: 43345 at T-2).
@@ -245,7 +248,7 @@ from the hand rows `rows-post2.json` (qmstart warnings, canary journal) and `row
      after the workers start: bring it to Ben.
    - Known: pods the graceful node shutdown terminated stay as Error and are not garbage-collected (F2: about 30,
      some from the 3.3 rebuild). Deleting them is a mutation: **Ben OK**.
-   - `[W]` `git -C apps log --since=<T0-30m> origin/main` is empty and no PR has auto-merge. Any commit is a
+   - `[W]` `git -C apps log --since=<T0-30m> origin/main` is empty (Renovate merges included). Any commit is a
      deviation.
 6. **GPU admission race.** `[K]` list `UnexpectedAdmissionError` pods in `media`, and delete them by name with
    **Ben OK** (memory `gpu-admission-race`). Their replacements run. F2: none.

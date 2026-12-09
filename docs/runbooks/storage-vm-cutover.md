@@ -48,7 +48,8 @@ Read-only. Stop here if any check fails; the growth runbook "Dataset full" and B
 
 ## Inventory PR
 
-1. `freeze_checks`. Expected: all empty.
+1. `freeze_checks`. Expected: all empty. Its auto-merge read (`autoMergeRequest`) cannot see Renovate, which merges
+   itself: if the work overlaps a Renovate merge window, merge the freeze PR first (apps `CLAUDE.md`).
 2. In apps, branch `storage/inventory-<id>`, add to `infrastructure/base-configs/files/retained-volumes.json`:
    `{"id": "<id>", "namespace": "<ns>", "claim": "<new_claim>", "size": "<size>", "class": "<class>",
    "origin": "migrated"}`.
@@ -177,7 +178,7 @@ The old binding files go; the old image stays as the rollback copy.
    Then dispatch `storage.yml`, **Ben OK**, `[W]` `gh workflow run storage.yml -R Starktastic-Homelab/ansible --ref
    main` `(not rehearsed)`. Expected: a green run. A change that merged under the lock (the switch PR's lock-held
    skip) applies now, not at the next hourly run (up to about 3 h away across the D29 window skips).
-4. Re-enable any auto-merge `freeze_checks` disabled. **Ben OK.**
+4. Re-enable any auto-merge `freeze_checks` disabled, and revert the Renovate freeze PR if one was merged. **Ben OK.**
 5. Write `facts.md`: the times, `<copied>`, the capacity delta, the Job node, the PR numbers.
 
 ## Rollback (revert, or reverse copy)

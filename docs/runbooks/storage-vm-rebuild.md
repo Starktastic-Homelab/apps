@@ -13,6 +13,10 @@ Where commands run:
 
 `R` = `/dev/disk/by-id/virtio-retained`, `G` = `/dev/disk/by-id/virtio-regen`, written out in `[S]` rows.
 
+k3s-block registration: the data disks live on Proxmox storage id `k3s-block` (NFS server `10.9.9.30`, export
+`/mnt/apps/k3s-block`, node `pve`). This is the one apps record of it since `shared-storage-settings.json` went
+with the Proxmox CSI retirement (ADR 0017 Migration 4).
+
 ## Before you start
 
 - **Ben OK** for each merge and each scale.
@@ -79,7 +83,7 @@ Two terraform PRs, merged back to back. Until the second merges, the storage VM 
    - `storage/terraform.tfvars`: bump `generation` by one;
    - `scripts/tests/test-storage-root.py`: `test_production_tfvars` expects the new generation.
 
-   The title and body name no skip pattern.
+   The title, body and commit messages name no skip pattern.
    Expected CI:
    - `Offline cluster rebuild policy` fails with `failures=2, errors=0`: exactly `test_generation_change_refused` and
      `test_destroy_keeps_unreferenced_disks`, the two tests that assert `prevent_destroy`. Any other failure is a stop.

@@ -8,6 +8,10 @@ ROOT = Path(__file__).resolve().parents[3]
 MANIFESTS = ROOT / 'infrastructure/system/democratic-csi/manifests'
 DOCS = list(yaml.safe_load_all((MANIFESTS / 'storage-cutover.yaml').read_text()))
 BY = {(d['kind'], d['metadata']['name']): d for d in DOCS}
+# The namespaced RoleBindings live in base-configs (not in the RollingSync): democratic-csi syncs in the 'controllers'
+# step, before the 'services' apps create media, operations and home-automation (2026-12-09 rebuild deadlock).
+BINDINGS_FILE = ROOT / 'infrastructure/base-configs/templates/storage-cutover-rolebindings.yaml'
+BINDINGS = list(yaml.safe_load_all(BINDINGS_FILE.read_text()))
 SA = [{'kind': 'ServiceAccount', 'name': 'storage-cutover', 'namespace': 'democratic-csi'}]
 # The 4.W cutover namespaces (all 33 rows).
 CUTOVER_NS = ['databases', 'home-automation', 'media', 'monitoring', 'operations']
@@ -32,13 +36,19 @@ class CutoverRbacTests(unittest.TestCase):
     def test_namespaced_create_only_in_cutover_namespaces(self):
         self.assertEqual(rules('storage-cutover-create'), {
             ('', 'persistentvolumeclaims'): ['create'], ('', 'configmaps'): ['create'], ('batch', 'jobs'): ['create']})
-        bindings = [d for d in DOCS if d['kind'] == 'RoleBinding']
+        bindings = [d for d in BINDINGS if d['kind'] == 'RoleBinding']
+        self.assertEqual(len(bindings), len(BINDINGS))
         self.assertEqual(sorted(b['metadata']['namespace'] for b in bindings), CUTOVER_NS)
         for b in bindings:
             self.assertEqual(b['metadata']['name'], 'storage-cutover-create')
             self.assertEqual(b['roleRef'], {'apiGroup': 'rbac.authorization.k8s.io', 'kind': 'ClusterRole',
                                             'name': 'storage-cutover-create'})
             self.assertEqual(b['subjects'], SA)
+
+    def test_no_namespaced_binding_in_the_rollingsync_app(self):
+        # A RoleBinding here would fail democratic-csi's sync on a fresh cluster and hold every 'services' app.
+        self.assertFalse([d for d in DOCS if d['metadata'].get('namespace') not in (None, 'democratic-csi')])
+        self.assertNotIn('{{', BINDINGS_FILE.read_text())  # plain YAML inside the base-configs chart
 
     def test_no_escalation(self):
         # No patch/update (an apply never changes a live object), no delete (teardowns are [K] admin steps),

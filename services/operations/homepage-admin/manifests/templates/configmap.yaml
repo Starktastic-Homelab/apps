@@ -1373,7 +1373,7 @@ data:
       - Capacity:
           id: capacity
           icon: mdi-harddisk
-          description: CSI slots, fullest volume, TSDB
+          description: fullest volume, TSDB
           app: prometheus
           href: https://grafana.internal.starktastic.net
           namespace: monitoring
@@ -1382,10 +1382,6 @@ data:
             url: http://kube-prometheus-stack-prometheus.monitoring:9090
             refreshInterval: 300000
             metrics:
-            - label: CSI Slots Free
-              query: sum(clamp_min(homelab:proxmox_csi_slots_free:count, 0)) or vector(0)
-            - label: Tightest Worker
-              query: min(homelab:proxmox_csi_slots_free:count)
             - label: Fullest Volume
               query: max(kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes)
               format:
@@ -1401,19 +1397,6 @@ data:
                 options:
                   maximumFractionDigits: 0
             highlight:
-              CSI Slots Free:
-                numeric:
-                - level: danger
-                  when: eq
-                  value: 0
-                - level: warn
-                  when: lt
-                  value: 10
-              Tightest Worker:
-                numeric:
-                - level: warn
-                  when: lte
-                  value: 3
               Fullest Volume:
                 numeric:
                 - level: danger

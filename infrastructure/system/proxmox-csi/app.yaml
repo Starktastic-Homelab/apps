@@ -1,7 +1,0 @@
-name: proxmox-csi
-namespace: csi-proxmox
-deployPhase: controllers
-chart:
-  repo: ghcr.io/sergelogvinov/charts
-  name: proxmox-csi-plugin
-  version: 0.5.16

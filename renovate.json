@@ -80,12 +80,6 @@
       "automerge": false
     },
     {
-      "description": "Never auto-merge the Proxmox CSI chart: it runs the controller and node plugin for every retained block volume, and its slot budget and topology are an ansible/terraform contract. Review each bump by hand.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["ghcr.io/sergelogvinov/charts/proxmox-csi-plugin"],
-      "automerge": false
-    },
-    {
       "description": "Never auto-merge the democratic-csi chart or its images: it is the driver for every retained volume (ADR 0017) and is pinned to the versions the lab qualified. Review each bump by hand, after re-running the lab checks. File-scoped so images added to its values later are covered too.",
       "matchFileNames": ["infrastructure/system/democratic-csi/**"],
       "automerge": false
@@ -158,6 +152,11 @@
       "description": "Retained Stirling H2 filename and engine need storage-format review before an image update",
       "matchPackageNames": ["stirlingtools/stirling-pdf"],
       "matchFileNames": ["services/operations/stirling-pdf/values.yaml"],
+      "automerge": false
+    },
+    {
+      "description": "TEMPORARY hold (2026-12-09): no auto-merge of anything until terraform#264 (Task 5.11 Step 8 template rollout) has merged and every app is Healthy again. Last rule, so it wins over every automerge above. Revert this rule after the rollout.",
+      "matchPackageNames": ["*"],
       "automerge": false
     }
   ],

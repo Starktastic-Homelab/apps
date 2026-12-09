@@ -19,7 +19,6 @@ envVarsExtra:
 persistentVolume:
   enabled: true
   size: 1Gi
-  storageClass: proxmox-retained
   existingClaim: pgadmin-files
 serverDefinitions:
   enabled: true

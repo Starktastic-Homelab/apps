@@ -191,15 +191,15 @@
   <text class="t2" x="182" y="706" font-size="12.5"><tspan class="mono t1">ingress.serviceName</tspan> (default: the app's name) on <tspan class="mono t1">ingress.port</tspan></text>
 
   <!-- volumes -->
-  <rect class="wf" x="108" y="758" width="290" height="34" rx="8"/><text class="wft mono" x="118" y="779.55" font-size="13">proxmox-retained</text>
+  <rect class="wf" x="108" y="758" width="290" height="34" rx="8"/><text class="wft mono" x="118" y="779.55" font-size="13">retained iSCSI volumes</text>
   <use href="#i-proxmox" x="368" y="766" width="18" height="18"/>
   <rect class="wf" x="444" y="758" width="290" height="34" rx="8"/><text class="wft mono" x="454" y="779.55" font-size="13">nfs-pv</text>
   <use href="#i-truenas" x="704" y="766" width="18" height="18"/>
   <rect class="wf" x="780" y="758" width="290" height="34" rx="8"/><text class="wft mono" x="790" y="779.55" font-size="13">static NFS volumes</text>
   <use href="#i-truenas" x="1040" y="766" width="18" height="18"/>
   <g class="t2" font-size="12.5">
-    <text x="108" y="812">storage class: Proxmox CSI block</text>
-    <text x="108" y="829">volumes, most app data</text>
+    <text x="108" y="812">no class: static PVs on the storage</text>
+    <text x="108" y="829">VM over iSCSI, most app data</text>
     <text x="444" y="812">storage class: NFS provisioner on</text>
     <text x="444" y="829">10.9.8.30:/mnt/apps/pv</text>
     <text x="780" y="812">no class: shares mounted by path,</text>

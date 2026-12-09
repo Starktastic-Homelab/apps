@@ -95,7 +95,7 @@
       "automergeSchedule": ["* 18-20 * * 0-4"]
     },
     {
-      "description": "Platform minor updates stay manual; platform patch and digest updates merge themselves in the slot (previous rule). Majors are manual everywhere.",
+      "description": "Platform minor updates stay manual; platform patch and digest updates merge themselves in the slot (previous rule). Majors are manual everywhere except the GitHub Actions group, which auto-merges every update type after 7 days.",
       "matchFileNames": [
         "infrastructure/**",
         "bootstrap/**",

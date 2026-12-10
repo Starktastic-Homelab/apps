@@ -26,26 +26,33 @@ starts. Never write or rewrite the marker by hand.
 Current procedures are the storage VM runbooks:
 
 - Growth: [storage-vm-growth.md](storage-vm-growth.md).
-- Backup and restore: [storage-vm-restore.md](storage-vm-restore.md). Storage
-  snapshots are not proof of an application-consistent backup; preserve the entire
-  filesystem, including plugin state and SQLite WAL files.
+- Backup and restore: [storage-vm-restore.md](storage-vm-restore.md). For
+  Jellyfin, also suspend the LDAP jobs while Jellyfin is stopped, copy each SQLite database
+  with its WAL file and keep plugin state, and protect the private API/LDAP
+  credentials in any copy. Restoring older data discards later writes: never use
+  it as an ordinary rollback.
 - Fencing a worker: [storage-vm-fencing.md](storage-vm-fencing.md).
 - Read-only filesystem: [storage-vm-readonly-fs.md](storage-vm-readonly-fs.md).
 - Storage VM rebuild: [storage-vm-rebuild.md](storage-vm-rebuild.md).
 
 ## History
 
-The 2026-12-03 move from the Proxmox CSI image to the storage VM followed the
+`/config` moved from the NFS claim `jellyfin-config`, to an iSCSI volume on the
+TrueNAS ZVOL `apps/iscsi`, to Proxmox CSI on 2026-10-06, and to the storage VM on
+2026-12-03. The move to the storage VM is described in the
 [storage VM cutover runbook](storage-vm-cutover.md).
 
-From the October 2026 cutover until 2026-12-03, Jellyfin consumed
-`media/jellyfin-config-block`, attached by stock Proxmox CSI from the ext4 raw image
-above under the reserved owner9999.
+From 2026-10-06 until 2026-12-03, Jellyfin consumed `media/jellyfin-config-block`,
+attached by stock Proxmox CSI from the ext4 raw image above under the reserved
+owner9999. Its backup policy then: the dataset had six-hour snapshots with one-week
+retention; a cold backup needed a Git writer hold, stopped Jellyfin,
+suspended/completed LDAP jobs, clean unmount and no writers; a backup was accepted
+only after off-NAS transfer, full hashing, independent restore and application
+acceptance on a disposable isolated guest.
 
 The [October6 cutover report](../superpowers/reports/2026-10-06-proxmox-csi-jellyfin-cutover.md)
 records the verified encrypted off-NAS backup and original ext4 UUID taken at cutover.
-Before the October cutover, `/config` was an iSCSI volume on the TrueNAS ZVOL
-`apps/iscsi`, unrelated to today's storage VM. The [iSCSI cleanup plan](../superpowers/plans/2026-10-06-retire-jellyfin-iscsi.md)
+The TrueNAS iSCSI setup is unrelated to today's storage VM. The [iSCSI cleanup plan](../superpowers/plans/2026-10-06-retire-jellyfin-iscsi.md)
 removed unused export metadata, driver, old bindings and guards. The ZVOL
 `apps/iscsi` and TrueNAS snapshot task 2 were deleted on 2026-11-15. The October
 backup of the pre-cutover iSCSI source was most likely among the

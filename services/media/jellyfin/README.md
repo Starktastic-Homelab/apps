@@ -9,9 +9,10 @@ rendered by
 Git restores the binding after a cluster rebuild; routine Terraform
 replacement does not require a Velero checkpoint or manual backup verification.
 
-History: from October 2026 until 2026-12-03 `/config` was the Proxmox CSI claim
-`jellyfin-config-block` (its image was deleted on 2026-12-10); before that it was an iSCSI volume
-served by TrueNAS. That older TrueNAS iSCSI driver, its bindings, credentials and
+History: `/config` moved from the NFS claim `jellyfin-config`, to an iSCSI volume
+served by TrueNAS, to the Proxmox CSI claim `jellyfin-config-block` (October 2026;
+its image was deleted on 2026-12-10), to the storage VM on 2026-12-03. That TrueNAS
+iSCSI driver, its bindings, credentials and
 generation guards are retired through the [cleanup plan](../../../docs/superpowers/plans/2026-10-06-retire-jellyfin-iscsi.md).
 The ZVOL `apps/iscsi` and TrueNAS snapshot task 2 were deleted on 2026-11-15.
 The verified October off-NAS backup of the pre-cutover iSCSI source was most

@@ -45,6 +45,6 @@ private user files.
 
 All ten cutovers are complete. On 2026-11-16 the ten old raw images, their CSI
 PV/PVCs, the `ordinary-file-retired-csi-hold` admission policy and the original
-pre-PostgreSQL NFS sources and holds were [retired](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16).
+pre-PostgreSQL NFS sources and holds were [retired](../proxmox-csi.md#retired-migration-sources-2026-11-16).
 `ordinary-file-volumes.json` now renders only the live `<app>-files` NFS volumes.
 The README section records where the last copies are and when they age out.

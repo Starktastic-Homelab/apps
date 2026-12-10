@@ -110,4 +110,4 @@ all current target writers, preserve the current image, and recover through a
 validated current coordinated backup. No forced detach or empty initialization.
 The original `immich-pgdata` NFS PVC/PV/data, its `immich-source-hold` admission
 policy, the `immich-retained` cold snapshot and the encrypted recovery copies were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16).
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16).

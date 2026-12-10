@@ -8,12 +8,12 @@ PV/PVC names are `<app>-config-block` in namespace `media` for claims.
 Cleanuparr and Cineplete have since moved to the NFS claims `media/cleanuparr-files`
 and `media/cineplete-files` (see the [ordinary-file runbook](ordinary-file-storage.md));
 their `vm-9999-<app>.raw` images and `<app>-config-block` claims were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16), so those parts of this page are history.
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16), so those parts of this page are history.
 The normal base/variant ApplicationSet cascade and existing verified VM-retirement
 handoff reconstruct Kubernetes metadata after a full cluster replacement.
 No Velero checkpoint or manual metadata restoration is required.
 
-The NAS dataset quota was raised to256Gi for this cohort; the [CSI README](../../infrastructure/system/proxmox-csi/README.md)
+The NAS dataset quota was raised to256Gi for this cohort; the [CSI README](../proxmox-csi.md)
 has the current value. Before allocating or growing any
 image, recheck dataset GUID, pool health, physical free and every existing raw
 image's remaining full growth, staging and spare headroom. A quota is a ceiling,
@@ -72,6 +72,6 @@ Fresh human OIDC sign-ins are not inferred from native health/API checks.
 
 The `media-csi-cutover-20261017` cold recovery ciphertext, manifests and keys on
 VM300 and the operator workstation, the cold ZFS snapshots, the original NFS sources
-and their admission holds were [deleted on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16). Retained disks and fresh Kubernetes
+and their admission holds were [deleted on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16). Retained disks and fresh Kubernetes
 metadata reconstruction are not ongoing backups. Accepted production, lifecycle, reconciliation and cleanup evidence is recorded in
 [the completion report](../superpowers/reports/2026-10-17-media-production-completion.md).

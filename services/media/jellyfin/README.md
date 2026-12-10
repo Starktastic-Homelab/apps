@@ -11,7 +11,7 @@ The unused iSCSI driver, bindings, credentials and generation guards are retired
 through the [cleanup plan](../../../docs/superpowers/plans/2026-10-06-retire-jellyfin-iscsi.md).
 The ZVOL `apps/iscsi` and TrueNAS snapshot task 2 were deleted on 2026-11-15.
 The verified October off-NAS backup of the pre-cutover iSCSI source was most
-likely among the [recovery copies deleted on 2026-11-16](../../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16); treat it as gone. There is no
+likely among the [recovery copies deleted on 2026-11-16](../../../docs/proxmox-csi.md#retired-migration-sources-2026-11-16); treat it as gone. There is no
 iSCSI rollback path. LDAP scheduling resumed and its first run completed successfully
 after [production acceptance](../../../docs/superpowers/reports/2026-10-06-proxmox-csi-jellyfin-cutover.md).
 
@@ -196,7 +196,7 @@ The cold rollback snapshot was
 `apps/pv@jellyfin-pre12-cold-20260917T061613Z-359cdcb9`. It preserved the complete
 production configuration and original 10.11.11 plugin state; its SQLite databases
 and WAL were checked on independent temporary restores. It was
-[deleted on 2026-11-16](../../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16).
+[deleted on 2026-11-16](../../../docs/proxmox-csi.md#retired-migration-sources-2026-11-16).
 
 Before migration, production's working copy received an explicit `auto` encoder
 preset and its old add-ons were archived at `/config/data/plugins-before-12`,
@@ -213,7 +213,7 @@ now mounts the preserved ext4 filesystem through Proxmox CSI.
 ## Rollback
 
 The 10.11.11 rollback source (the cold snapshot above) was
-[deleted on 2026-11-16](../../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16), so there is no 12.1 rollback path any more. The
+[deleted on 2026-11-16](../../../docs/proxmox-csi.md#retired-migration-sources-2026-11-16), so there is no 12.1 rollback path any more. The
 procedure below is kept for a future upgrade that takes a new cold copy first.
 
 Stop Jellyfin and keep writers suspended. Restore the **complete pre-upgrade

@@ -5,7 +5,7 @@ Status: **cutover complete**. The preparation and cutover inputs that lived in
 them with `git show 45c7fb8c:scripts/postgres-retained-startup/<file>`. The rest of
 this runbook is the historical preparation record. The original NFS source, its
 `postgres-storage-hold` admission guard and the encrypted cutover copies were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16), so the source-rollback steps below no longer apply.
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16), so the source-rollback steps below no longer apply.
 
 ## Prepared destination and current source
 
@@ -36,14 +36,14 @@ not an archive manifest or proof of stopped writers.
 The block dataset `apps/k3s-block`, GUID `13918781591004512447`, had128GiB quota
 at the October11 preflight. It was raised to160GiB by the separately
 approved [October13 amendment](../superpowers/reports/2026-10-13-csi-quota-160g.md);
-the [CSI README](../../infrastructure/system/proxmox-csi/README.md) has the current quota.
+the [CSI README](../proxmox-csi.md) has the current quota.
 The published Jellyfin64GiB and Filebrowser4GiB images plus this16GiB destination
 would total84GiB nominal capacity. Before allocation, check complete dataset and
 pool usage, snapshots, hidden preserved files, staging/backup needs and full
 remaining growth of existing images; leave at least4GiB immediate headroom beyond
 the new image. Quota and PVC capacity do not reserve free space. The proposed
 name was absent and owner9999 was unused as a VM; recheck both and refuse collisions.
-The historical Jellyfin files then present were [deleted on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16).
+The historical Jellyfin files then present were [deleted on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16).
 
 ## Guard and chart integration
 
@@ -253,6 +253,6 @@ ordinary retained-disk recovery.
 
 Growth follows PVC request, verified backend/filesystem expansion, then Git PV
 capacity reconciliation. Keep the accepted storage-fault manual fencing procedure
-from the [CSI runbook](../../infrastructure/system/proxmox-csi/README.md).
+from the [CSI runbook](../proxmox-csi.md).
 Recurring off-NAS backup policy, archived-source retirement, legacy enrollment
 adoption and application conversion remain separate decisions.

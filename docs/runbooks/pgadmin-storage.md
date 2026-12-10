@@ -3,7 +3,7 @@
 Private files now live on the NFS claim `databases/pgadmin-files` (see the
 [ordinary-file runbook](ordinary-file-storage.md)). The `pgadmin-data-block` volume and
 `vm-9999-pgadmin.raw` described below, and the original NFS source, were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16); those parts of this page are history.
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16); those parts of this page are history.
 
 pgAdmin keeps its complete configuration database in shared PostgreSQL and private
 files on retained Proxmox CSI. Startup requires accepted current enrollment and the
@@ -40,7 +40,7 @@ full PostgreSQL backups cover the role/database; they do not back up private fil
 
 The original `databases/pgadmin-pgadmin4` NFS source, its admission hold, the raw
 image and the cutover ciphertexts on VM300 and the operator workstation were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16).
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16).
 
 See the [qualification report](../superpowers/reports/2026-10-16-pgadmin-assessment.md)
 and [production completion report](../superpowers/reports/2026-10-16-pgadmin-production-completion.md)

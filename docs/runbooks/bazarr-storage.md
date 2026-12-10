@@ -3,7 +3,7 @@
 Private files now live on the NFS claim `media/bazarr-files` (see the
 [ordinary-file runbook](ordinary-file-storage.md)). The `bazarr-config-block` volume and
 `vm-9999-bazarr.raw` described below, and the original NFS source, were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16); those parts of this page are history.
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16); those parts of this page are history.
 
 Bazarr uses the shared PostgreSQL18 server for database `bazarr`, owned by role
 `bazarr`. The existing enrollment hook provisions its login from sealed inputs;
@@ -37,7 +37,7 @@ PostgreSQL-mode ZIP backup contains configuration only; its SQLite-oriented rest
 UI does not restore the PostgreSQL database. Use the shared complete PostgreSQL
 backup and a verified config backup, with writers fenced before restore. The
 cutover's encrypted cold-source and SQL recovery copies were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16).
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16).
 After PostgreSQL has accepted production writes, reopening the old SQLite source
 would discard newer state; choose a verified forward or reverse recovery first.
 

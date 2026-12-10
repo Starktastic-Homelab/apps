@@ -33,14 +33,14 @@ PostgreSQL deployment and all existing credentials stay unchanged.
 
 The NAS dataset requires the full-growth reserve for every existing raw image,
 these additional33Gi, 512Mi staging and8Gi spare headroom. The dataset
-quota was raised to192Gi for this migration; the [CSI README](../../infrastructure/system/proxmox-csi/README.md) has the current value. Before later growth, recheck actual
+quota was raised to192Gi for this migration; the [CSI README](../proxmox-csi.md) has the current value. Before later growth, recheck actual
 dataset identity, pool health, free space and complete growth commitments.
 A quota increase is not a physical-space reservation or a new backup.
 
 Production migration is serialized under native maintenance ownership and an
 owned scoped Argo hold. Each source and every ancestor/root-share writer retires
 before the cold copy. The original NFS sources, their holds and the recovery media
-were [retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16).
+were [retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16).
 Merge reviewed desired CSI bindings under the hold before the first target writer;
 never return to stale NFS after target authority begins. Helper/old-writer API,
 runtime, mount, device and Proxmox references must retire before another writer.
@@ -75,5 +75,5 @@ nonempty/corrupt/unproven replay loss still blocked acceptance.
 
 The `monitoring-csi-cutover-20261016` cold ciphertext, manifests, audit copies and
 keys on VM300 and the operator workstation were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16). Retained disks and fresh Kubernetes metadata
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16). Retained disks and fresh Kubernetes metadata
 reconstruction are not backups.

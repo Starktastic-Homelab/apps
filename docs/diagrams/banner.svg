@@ -74,6 +74,6 @@
     <rect x="651" y="176" width="184" height="50" rx="15" fill="#FFFFFF" fill-opacity=".06" stroke="#FFFFFF" stroke-opacity=".16"/>
     <text x="671" y="209" font-size="23" font-weight="800" fill="#F5F7FF">22</text><text x="711" y="207">ADRs</text>
     <rect x="852" y="176" width="184" height="50" rx="15" fill="#FFFFFF" fill-opacity=".06" stroke="#FFFFFF" stroke-opacity=".16"/>
-    <text x="872" y="209" font-size="23" font-weight="800" fill="#F5F7FF">5</text><text x="897" y="207">workflows</text>
+    <text x="872" y="209" font-size="23" font-weight="800" fill="#F5F7FF">6</text><text x="897" y="207">workflows</text>
   </g>
 </svg>

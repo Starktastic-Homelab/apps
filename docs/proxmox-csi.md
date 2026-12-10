@@ -1,6 +1,7 @@
 # Proxmox CSI
 
-Retired in December 2026 (ADR 0017 Migration 4). The quota section stays current; the rest is history.
+Retired in December 2026 (ADR 0017 Migration 4). The quota section stays current; the rest is history. Moved
+here from `infrastructure/system/proxmox-csi/README.md` on 2026-12-10, when that directory had nothing else left.
 
 `app.yaml` is discovered in the controllers phase, after foundation.
 Its namespace, encrypted configuration and public trust anchor are published by
@@ -10,19 +11,19 @@ uses [ArgoCD's Helm source format](https://argo-cd.readthedocs.io/en/stable/user
 (without `oci://` in `chart.repo`); Helm CLI rendering uses the prefix.
 
 The persistent `k3s-block` storage and empty `k3s-csi` pool are provisioned;
-see the [production setup results](../../../docs/superpowers/reports/2026-10-05-proxmox-csi-production-setup.md).
+see the [production setup results](superpowers/reports/2026-10-05-proxmox-csi-production-setup.md).
 `shared-storage-settings.json` records the exact non-secret inputs to the manual
 Ansible setup; Apps does not execute it. Jellyfin migration acceptance is recorded by the coordinated cutover plan. Existing NFS defaults, retained iSCSI and
 Jellyfin declarations are unchanged.
 
-The approved [coordinated cutover plan](../../../docs/superpowers/plans/2026-10-05-proxmox-csi-jellyfin-cutover.md)
+The approved [coordinated cutover plan](superpowers/plans/2026-10-05-proxmox-csi-jellyfin-cutover.md)
 stages deployment-access and secret-recovery checks before downtime, then a cold
 copy and isolated restore before worker replacement and controller activation.
 The controller activation follows those gates.
 
 The NAS dataset `apps/k3s-block` (GUID `13918781591004512447`) has a **288GiB aggregate
 quota** (live read 2026-11-16). It grew from 128GiB in reviewed steps: 160GiB in the
-[October13 capacity amendment](../../../docs/superpowers/reports/2026-10-13-csi-quota-160g.md),
+[October13 capacity amendment](superpowers/reports/2026-10-13-csi-quota-160g.md),
 then 192GiB, 256GiB and 288GiB with the monitoring, media and utility/home cohorts.
 This is the one place that states the current quota; runbooks link here.
 It has no reservation. Individual images/PVCs retain their existing sizes;
@@ -122,7 +123,7 @@ bindings are activated by this preparation.
 
 ## Qualification before activation
 
-The [disposable integration results](../../../docs/superpowers/reports/2026-10-04-proxmox-csi-rebuild-results.md)
+The [disposable integration results](superpowers/reports/2026-10-04-proxmox-csi-rebuild-results.md)
 cover cold rebuilds, interrupted growth, worker movement and failure boundaries.
 They preserve explicit harness/dispatch limits; production acceptance remains separate from those lab results.
 
@@ -165,10 +166,10 @@ passed with the real deployment identity: strict API TLS, complete VM visibility
 stable inventory and native recovery of a synthetic SealedSecret using the
 external Vault bootstrap key. The subsequent [actual-configuration recovery](https://github.com/Starktastic-Homelab/ansible/actions/runs/37243642764)
 also passed: the recovered `config.yaml` matched its exact original hash. The
-[sanitized receipt](../../../docs/superpowers/reports/evidence/2026-10-05-proxmox-csi-config-recovery.json)
+[sanitized receipt](superpowers/reports/evidence/2026-10-05-proxmox-csi-config-recovery.json)
 identifies both the encrypted manifest and plaintext hash without exposing the token.
 
-The [native TLS receipt](../../../docs/superpowers/reports/evidence/2026-10-05-proxmox-csi-native-tls.json)
+The [native TLS receipt](superpowers/reports/evidence/2026-10-05-proxmox-csi-native-tls.json)
 records the unmodified v0.20.0 controller's read-only `GetCapacity` test on VM300.
 Without the public certificate it refused the connection; with the certificate
 mounted at `/etc/ssl/certs/proxmox.pem` it read the expected 128GiB capacity with

@@ -15,7 +15,6 @@ helmCharts:
 resources:
   - namespace.yaml
   - storage-fencer.yaml
-  - storage-cutover.yaml
 
 patches:
   - path: node-shutdown-patch.yaml

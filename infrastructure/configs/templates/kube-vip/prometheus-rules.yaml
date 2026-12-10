@@ -10,21 +10,25 @@ spec:
     - name: kube-vip
       rules:
         # ── VIP leader is flapping between nodes ────────────────────
+        # kube-vip 1.3.2 exports no leader-election metrics (only kube_vip_build_info), and it exits
+        # when it loses the lease, so a lost lease shows up as a container restart. One restart is
+        # one VIP blip; three in six hours is the renew-deadline race from ansible#230 coming back.
         - alert: KubeVipLeaderFlapping
-          expr: rate(kube_vip_leader_election_leader_transitions_total[5m]) > 0
-          for: 5m
+          expr: increase(kube_pod_container_status_restarts_total{namespace="kube-system",container="kube-vip"}[6h]) > 2
+          for: 0m
           labels:
             severity: warning
           annotations:
             summary: "Kube-VIP leader election is flapping"
-            description: "Leader transitions detected over the last 5 minutes. This causes VIP failovers and brief service interruptions."
+            description: "kube-vip restarted more than twice in 6 hours. It exits on every lost leader lease, so each restart is a VIP failover and a brief API outage."
 
         # ── Kube-VIP CP metrics endpoint unreachable ──────────────────
         - alert: KubeVipDown
-          expr: up{job=~".*kube-vip-cp.*"} == 0
+          # absent(): a selector that matches no pod leaves no up series at all.
+          expr: up{job="kube-vip-cp-metrics"} == 0 or absent(up{job="kube-vip-cp-metrics"})
           for: 3m
           labels:
             severity: critical
           annotations:
             summary: "Kube-VIP control plane is down"
-            description: "The kube-vip-cp metrics endpoint has been unreachable for 3 minutes."
+            description: "The kube-vip-cp metrics endpoint has been unreachable, or has had no scrape target, for 3 minutes."

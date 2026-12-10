@@ -1,10 +1,12 @@
 # Jellyfin 12 upgrade
 
-Jellyfin consumes the retained `jellyfin-config-block` claim. Its provider-specific
-PV and stable image identity live in
-[`infrastructure/base-configs/templates/jellyfin-block-storage/`](../../../infrastructure/base-configs/templates/jellyfin-block-storage/).
-The shared unmodified Proxmox CSI driver attaches that NAS-backed block image to
-one worker. Git restores the binding after a cluster rebuild; routine Terraform
+Jellyfin consumes the retained `jellyfin-iscsi` claim, a volume on the storage VM
+([ADR 0017](../../../docs/adr/0017-retained-block-storage-vm-iscsi.md)). Its PV and PVC
+come from the `jellyfin` entry in
+[`retained-volumes.json`](../../../infrastructure/base-configs/files/retained-volumes.json),
+rendered by
+[`retained-volumes.yaml`](../../../infrastructure/base-configs/templates/retained-volumes.yaml).
+Git restores the binding after a cluster rebuild; routine Terraform
 replacement does not require a Velero checkpoint or manual backup verification.
 
 The unused iSCSI driver, bindings, credentials and generation guards are retired
@@ -63,7 +65,7 @@ These do not prove this installation will fail; they do make a rehearsal importa
 
 At the September image-upgrade preflight, `/config` was the NFS claim
 `jellyfin-config` (retired 2026-11-16). It is now the retained block claim
-`jellyfin-config-block`; see the [storage runbook](../../../docs/runbooks/jellyfin-storage.md).
+`jellyfin-iscsi`; see the [storage runbook](../../../docs/runbooks/jellyfin-storage.md).
 The database is no longer on NFS, which Jellyfin advised against; `/config/cache`
 is now a disposable emptyDir.
 

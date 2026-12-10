@@ -39,6 +39,10 @@ Every read below is `(not rehearsed)` in this scoped form:
 - the LVs: `lvs --devices <pv> --readonly --noheadings --units b -o lv_name,lv_size,lv_tags <vg>`;
 - the target: `targetcli ls /iscsi/iqn.2026-11.net.starktastic.storage:<id>`.
 
+An `<id>_bk` LV during a backup run (03/09/15/21:26 Asia/Jerusalem) is expected: it is `storage-backup`'s snapshot of
+`<id>`, never an orphan. The reconcile ignores it and defers an extend or expiry of `<id>` (`deferred: <id>:
+backup-busy`). Never adopt or remove it by hand: the next `storage-backup` run removes a leftover one.
+
 ## crashed-create
 
 `refused: <id>: crashed-create`: the VG still has `ledger:<id>:creating`. A create stopped between writing that tag

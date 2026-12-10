@@ -65,6 +65,10 @@ Names: `<id>`, `<vg>` and its PV `<pv>` (`/dev/disk/by-id/virtio-retained` or `/
    That re-checks age, hold and sessions under the LIO lock, then: delete the target, save, `blkdiscard`, `lvremove`,
    and one `vgchange` that drops `ledger:<id>:*` and adds `tombstone:<id>`.
 7. **Never back.** A tombstoned id is refused forever: `refused: <id>: tombstoned`. A new volume takes a new id.
+8. **Backup snapshot.** An `<id>_bk` LV during a backup run (03/09/15/21:26 Asia/Jerusalem) is expected: it is
+   `storage-backup`'s snapshot of `<id>`, pending-delete volumes included. An id with one is not a candidate, and
+   `expire` logs `deferred: <id>: backup-busy` and exits 0; the next day's run expires it. The next `storage-backup`
+   run removes a leftover `_bk` LV.
 
 ## Half-expiry recovery through storage.yml
 

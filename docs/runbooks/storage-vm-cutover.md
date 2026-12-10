@@ -67,7 +67,10 @@ Read-only. Stop here if any check fails; the growth runbook "Dataset full" and B
    - `[W]` a `storage.yml` run after the merge, `success`, with one `create_raw` action for `<id>` and no `refused:`
      or `error:` line. None within 10 min: dispatch it by hand, **Ben OK**;
    - `[S]` `lvs --devices /dev/disk/by-id/virtio-<vg> --readonly --noheadings -o lv_name,lv_size --units b <vg>/<id>`
-     shows `<bytes>B` (the PV is `virtio-retained` or `virtio-regen`);
+     shows `<bytes>B` (the PV is `virtio-retained` or `virtio-regen`). An `<id>_bk` LV during a backup run
+     (03/09/15/21:26 Asia/Jerusalem) is expected: it is `storage-backup`'s snapshot of `<id>`. The reconcile ignores
+     it and defers an extend or expiry of `<id>` (`deferred: <id>: backup-busy`); the next `storage-backup` run
+     removes a leftover one;
    - `[K]` PV `<id>` is `org.democratic-csi.node-manual Bound <new_claim>`;
    - `storage_target_missing{id="<id>"}` is `0`.
 

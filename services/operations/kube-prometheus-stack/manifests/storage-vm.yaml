@@ -94,6 +94,31 @@ spec:
               bounded by the quota), or the hourly host gauges have not been written for 3 hours or were never written,
               which also blinds MaintenanceLockStale (see the storage workflow''s Write host gauges step). See
               docs/runbooks/storage-vm-growth.md, "Dataset full".'
+        # storage-backup (retained-backup design 4.2) runs at 03/09/15/21:26. No absent() leg: a disabled backup
+        # writes no series and must stay quiet. 8 h = the 6 h cadence + 2 h; recheck when the timer changes.
+        - alert: StorageBackupStale
+          expr: time() - storage_backup_last_success_timestamp{job="storage-vm"} > 8 * 3600
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Volume {{ $labels.vg }}/{{ $labels.id }} has had no good backup for 8 hours"
+            description:
+              'The storage VM''s restic backup of {{ $labels.vg }}/{{ $labels.id }} last succeeded over 8 hours ago.
+              Read journalctl -u storage-backup on the storage VM. While it runs, the ZFS backup path still covers the
+              volume. A volume that has never succeeded has no series; StorageBackupRunFailed covers it. See
+              docs/runbooks/storage-vm-restore.md, "Local restic repo".'
+        - alert: StorageBackupRunFailed
+          expr: storage_backup_last_run_success{job="storage-vm"} == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The last storage VM backup run failed"
+            description:
+              'A volume, the removal of a leftover <id>_bk snapshot, or the run itself failed in the last storage-backup
+              run; the other volumes still ran. Each failure logs an error line: journalctl -u storage-backup on the
+              storage VM. See docs/runbooks/storage-vm-restore.md, "Local restic repo".'
         - alert: MaintenanceLockStale
           expr: |
             storage_maintenance_lock_created_timestamp_seconds{job="storage-vm"} > 0

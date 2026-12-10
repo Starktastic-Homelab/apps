@@ -1,8 +1,9 @@
 # Storage VM restore
 
 Restoring retained data that lives on the storage VM's `retained` disk (ADR 0017, Backups). The disk is one `.raw`
-file in `apps/k3s-block`. TrueNAS snapshots replicate it to `usbbk/tn`, and restic uploads the replica off-site.
-Also here: what to do when the storage VM's boot check fails.
+file in `apps/k3s-block`. TrueNAS snapshots replicate it to `usbbk/tn`, and restic uploads the replica off-site. The
+storage VM's own restic backup of each volume to a local repo on pve is "Local restic repo" below; both paths run until
+the exit criteria in the ADR (Consequences, Deferred). Also here: what to do when the storage VM's boot check fails.
 
 Where commands run:
 - `[S]`: root on the storage VM, `qm guest exec <D1:storage_vmid>` from pve through the helper. ASCII only, no `$`,
@@ -164,6 +165,101 @@ The same single-app restore, from the Storage Box. It downloads the whole retain
    `rm` of the restored file in place of the `zfs destroy`. **Ben OK.**
 5. The `regen` image is excluded from restic by one path, so it never restores off-site.
 
+## Local restic repo
+
+One app's files, or one whole volume, from the storage VM's backup (retained-backup design, D43). `storage-backup`
+snapshots each ledgered LV (`<id>_bk`) at 03:26, 09:26, 15:26 and 21:26 Asia/Jerusalem, mounts it read-only at
+`/srv/bk/<vg>/<id>` and uploads it to the local repo, an append-only rest-server on pve. Each volume is
+crash-consistent on its own, at its own time; Postgres has its nightly dumps. The route was proven on a lab storage VM
+(retained-backup lab, 2026-12-10, Step 6): drop the export, restore in place, re-export. Nothing here has run on
+VM 101: every step is `(not rehearsed)` in production. The backup ships disabled; until it runs, use the ZFS
+sections above.
+
+Names:
+- `RS` = `restic --repository-file /etc/storage-backup/repository --password-file /etc/storage-backup/restic.pass
+  --cacert /etc/storage-backup/rest.crt --no-cache`, the backup's own flags. `[S]` rows take no shell variables:
+  write it out in full in each row.
+- `<vg>`, `<id>`, its PV `<pv>` (`/dev/disk/by-id/virtio-retained` or `/dev/disk/by-id/virtio-regen`), `<snap>`.
+- The restore mounts at `/srv/restore/<id>`, never under `/srv/bk`: a backup run starts by unmounting everything
+  there.
+
+### Drop the export
+
+1. **Pick the snapshot while the app is still up.** `[S]` `RS snapshots --host storage-01 --path
+   /srv/bk/<vg>/<id>`; record the short ID as `<snap>`. For one app's files, also find the path:
+   `RS ls <snap> /srv/bk/<vg>/<id>/<dir>`. Both are read-only. No snapshot, or not the file: stop here, before any
+   outage.
+2. **No backup run, and none starts.** `[S]` `systemctl is-active storage-backup.service` reads `inactive`, and
+   `lvs --devices <pv> --readonly --noheadings -o lv_name <vg>` shows no `<id>_bk`. Record
+   `systemctl is-active storage-backup.timer`. If it is `active`, **Ben OK:** `[S]`
+   `systemctl stop storage-backup.timer`. A run that started mid-restore would snapshot the half-restored volume and
+   record it as a success. A stopped timer does not survive a reboot (see "Reboot mid-restore").
+3. **Lock.** **Ben OK.** `[R]` `sh /run/homelab-cutover/lock.sh acquire storage-restore
+   claude-code/storage-restore/<UTC ts>`, one row, as in "Whole-disk restore" step 1. Hourly `storage.yml` runs now
+   skip with the lock-held warning.
+4. **Hold and drain the app.** As in `storage-vm-rebuild.md` "Writer drain", for this one app only: the deny
+   syncWindow, then the writer to 0. **Ben OK** for each. Confirm the unstage: `[K]` no VolumeAttachment names PV
+   `<id>`; `[N]` `iscsiadm -m session` on every worker lists no `iqn.2026-11.net.starktastic.storage:<id>`.
+5. **Delete the block backstore.** **Ben OK.** `[S]`
+   `flock -w 120 /run/lock/storage-lio targetcli /backstores/block delete <id>`. It takes LUN 0 and the mapped LUNs
+   with it. Deleting LUN 0 alone does not release the LV (lab: O_EXCL open still EBUSY). targetcli may save the
+   config on exit; nothing here relies on either answer.
+6. **Mount read-write.** `[S]` `mkdir -p /srv/restore/<id>`, then `mount /dev/<vg>/<id> /srv/restore/<id>`.
+   Expected: it mounts. `Can't open blockdev`: the backstore is still there, back to step 5. An MMP refusal: a
+   worker still has the volume, back to step 4.
+
+### Restore the files
+
+One app's files, the volume otherwise untouched:
+- `[S]` `RS restore <snap>:/srv/bk/<vg>/<id> --target /srv/restore/<id> --include /<path>`, with the path from
+  step 1.
+  Expected: `Summary: Restored <n> files/dirs`, `<n>` above 0; 0 means the include matched nothing. Take each SQLite
+  database with its `-wal` and `-shm` files. The include form is not lab-checked; the lab restored a whole tree.
+
+One whole volume:
+- **Ben OK**, this deletes the volume's current data: `[S]`
+  `find /srv/restore/<id> -mindepth 1 -maxdepth 1 -not -name lost+found -exec rm -rf {} +`.
+- `[S]` `RS restore <snap>:/srv/bk/<vg>/<id> --target /srv/restore/<id>`. Owners, modes and xattrs come back from
+  restic. Lab: 400 files, 200 MiB in 2 s, and the tree hash after the restore equalled the source's, read on the
+  storage VM and through the worker.
+
+### Re-export and release
+
+1. `[S]` `umount /srv/restore/<id>`.
+2. `[S]` `storage-reconcile apply --dry-run --inventory /etc/homelab-storage/retained-volumes.json` (the copy the last
+   `storage.yml` run placed). Expected: `export` actions only, no `refused:` or `error:` line. Anything else: stop
+   and bring it to Ben.
+3. **Ben OK.** `[S]` the same without `--dry-run`, then `storage-reconcile boot-check`. Expected: both rc 0; the
+   export of `<id>` binds LUN 0 to `/dev/<vg>/<id>` again (lab: `boot-check` rc 0).
+4. Release the lock: `[R]` `sh /run/homelab-cutover/lock.sh release storage-restore
+   claude-code/storage-restore/<UTC ts>`, one row. Expected `released`. **Ben OK.**
+5. Only if step 2 of "Drop the export" recorded the timer `active`: `[S]` `systemctl start storage-backup.timer`.
+   Remove the syncWindow, scale the writer back up. **Ben OK** for each. Expected: the app starts on the restored
+   data.
+
+### What fails closed
+
+- A read-write mount while the backstore exists: `Can't open blockdev` (lab).
+- A reconcile while the LV is mounted read-write: `error: export <id>: Cannot configure StorageObject because device
+  /dev/<vg>/<id> is already in use`, rc 1, and no export. After the unmount the next apply exports it (lab).
+  Scheduled `storage.yml` runs skip anyway while the lock is held.
+- A worker that still has the volume: the read-write mount fails on MMP `(not rehearsed)`.
+- Not closed: a backup run. It would snapshot the half-restored volume and report success, hence step 1.
+
+### Reboot mid-restore
+
+A storage VM reboot drops the mount, and the app is still at 0, so nothing logs in. The boot restores LIO from its
+saved config, which depends on whether step 5's delete was saved:
+- not saved: the half-restored LV comes back exported. Step 5 deletes the backstore again;
+- saved: the target comes back with no LUN 0, the boot check fails, and `StorageBootCheckFailed` for `<id>` is
+  expected until "Re-export and release". Step 5 finds no backstore; go on at step 6.
+
+Either way: the timer runs again after the boot, so stop it again (step 2); check the lock is still this runbook's;
+then go on from step 5 or 6 of "Drop the export". A whole-volume restore starts again from the `find` delete.
+`(not rehearsed)`: the lab rebooted with a mounted `_bk` (Step 6b), not mid-restore.
+
+Off-site copies of this repo: ansible `docs/backup-and-restore.md`, once the nightly `restic copy` is enabled.
+
 ## Boot check failed
 
 `StorageBootCheckFailed` (Task 2.4) fires when the boot check's textfile reads `storage_boot_check_ok 0`.
@@ -205,6 +301,9 @@ A unit that stays `activating` is a stalled boot: follow step 1 below.
 - Whole-disk restore, before step 6: shut the storage VM down, copy `$live.pre-restore` back over `$live`, compare
   sha256, boot. The holds set in step 3 were set on the restored file only. **Ben OK.**
 - Single-app and off-site restores change nothing live until files are copied in; unwind as in step 7.
+- Local restic repo, before the files are restored: unmount, then "Re-export and release" exports the volume
+  unchanged. After a whole-volume `find` delete there is no undo but another restore (an older `<snap>`, or the ZFS
+  path while it still runs).
 
 ## Evidence
 
@@ -214,3 +313,6 @@ A unit that stays `activating` is a stalled boot: follow step 1 below.
   Task 0.2 (F16), Task 4.C1, D7; ansible `docs/backup-and-restore.md` "Restore paths" (origin/main `b59841a`).
 - Lab: report `:781-813` (B9 Steps 1-2); `storage-lab/b9/notes.md`; `storage-lab/b5/notes.md` Check 4 (boot check).
 - Lab: `storage-lab/b11/restic-9970.txt` (the lab image was excluded from restic, so the off-site leg never ran).
+- Local restic repo: retained-backup design 4.6; lab
+  `~/.cache/claude-homelab-live/specs/2026-12-10-retained-backup-lab.md` Steps 6 and 6b; raw outputs
+  `retained-lab/s6a-storage.txt`, `s6b-storage.txt`, `s6c-storage.txt`.

@@ -685,7 +685,7 @@ images.**
   unmount, so the iSCSI logout landed under a live ext4 (lab Check 11, F14, F21). The node DaemonSet patch:
   - drops `cleanup` (its shell also ignored SIGTERM, which held every worker poweroff about 90 s, F15);
   - runs `csi-proxy` and `driver-registrar` as native sidecars, so they outlive `csi-driver`;
-  - drops `driver-registrar`'s `kubelet-dir` mount (v2.9.0 never reads it).
+  - drops `driver-registrar`'s `kubelet-dir` mount (v2.9.0 through v2.18.1 never read it).
   In the chart values, `csi-driver` gets a preStop that holds while a node-manual `globalmount` directory or an iSCSI
   session to the storage VM exists (at most 20 s), then 12 s so the node status publishes an empty `volumesInUse`.
   A worker with nothing staged still stops at once. The fence stays the backstop for hangs and power loss.

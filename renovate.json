@@ -117,7 +117,7 @@
       "automerge": false
     },
     {
-      "description": "Never auto-merge the democratic-csi chart or its images: it is the driver for every retained volume (ADR 0017) and is pinned to the versions the lab qualified. Review each bump by hand, after re-running the lab checks. File-scoped so images added to its values later are covered too.",
+      "description": "Never auto-merge the democratic-csi chart or its images: it is the driver for every retained volume (ADR 0017). The lab that qualified the first pins is gone, so each bump is checked by hand instead: read the new release's notes and source against the node shutdown patch (F14, F21) and the chart's flags and RBAC, move the deliberate version pin in scripts/storage/tests/test_democratic_csi_values.py (a registrar bump stays red until it moves), merge in the platform slot, then read the rollout live: VolumeAttachments, CSINode and the sidecar logs (first done for #1907 and #1908). File-scoped so images added to its values later are covered too.",
       "matchFileNames": ["infrastructure/system/democratic-csi/**"],
       "automerge": false
     },

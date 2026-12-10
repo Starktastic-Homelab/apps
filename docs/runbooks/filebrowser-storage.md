@@ -77,7 +77,7 @@ rechecking the complete directory and dataset. A CSI quota or PVC request is not
 proof of reserved free space. Budget full 4Gi growth, temporary staging/snapshots
 and remaining Jellyfin growth; require at least 4Gi immediate headroom beyond the
 new volume. The failed-transfer Jellyfin archive was preserved then; it was
-[deleted on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16).
+[deleted on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16).
 
 ## Approved operation sequence
 
@@ -149,5 +149,5 @@ checkpoint or per-rebuild migration procedure is added.
 Growth follows PVC-request, backend/filesystem verification, then PV-capacity
 reconciliation. Existing NAS snapshots cover the new image after creation but are
 not evidence of application-consistent off-NAS backups. Archived sources were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16). Keep the rare storage-fault
-recovery procedure from the [CSI runbook](../../infrastructure/system/proxmox-csi/README.md).
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16). Keep the rare storage-fault
+recovery procedure from the [CSI runbook](../proxmox-csi.md).

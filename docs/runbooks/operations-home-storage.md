@@ -13,7 +13,7 @@ Activation is serialized through the approved cutover. The selected design puts 
 | Excalidash | PostgreSQL; original JWT/CSRF identity in Sealed Secrets | Shared PostgreSQL |
 | CrowdSec | PostgreSQL; original CAPI, LAPI, registration and bouncer identities | Shared PostgreSQL |
 
-The original NFS source claims (including ByteStash's unused inherited `/config` claim), their admission holds, the cold ZFS snapshots and the encrypted recovery copies were [retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16). Excalidash's generated Prisma files are supplied by its unchanged image. Neither PostgreSQL-only app needs an application PVC.
+The original NFS source claims (including ByteStash's unused inherited `/config` claim), their admission holds, the cold ZFS snapshots and the encrypted recovery copies were [retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16). Excalidash's generated Prisma files are supplied by its unchanged image. Neither PostgreSQL-only app needs an application PVC.
 
 ## Rebuild behavior
 
@@ -38,7 +38,7 @@ For each application (completed in October 2026; kept as history):
 1. Stop overlapping Filebrowser/NFS-provisioner ancestors, then all app writers. CrowdSec agents stop before LAPI. Prove API, CRI and kernel mount retirement on every node and install an exact old-source admission hold.
 2. Snapshot and archive every original source with complete file/POSIX/hardlink proofs. Encrypt and independently decrypt recovery, preserved verified copies on VM300 and the operator workstation with separate keys (deleted 2026-11-16), then resume only the original ancestor controllers.
 3. Restore a complete disposable copy, verify all active SQLite databases, and start the unchanged stock images without an external route. ConvertX instead initializes a new empty store with its stock image: require healthy setup, zero users/jobs/file-name records, strict SQLite checks and exact native logical backup equality. SQL apps additionally require complete typed conversion, native migration/allocator preservation, stock startup and an independent SQL dump/restore.
-4. Before each of the six allocations, reserve full remaining growth of every active raw image, all new claims, staging and 8GiB spare against both the dataset quota (256GiB during this cohort; current value in the [CSI README](../../infrastructure/system/proxmox-csi/README.md)) and physical pool free space.
+4. Before each of the six allocations, reserve full remaining growth of every active raw image, all new claims, staging and 8GiB spare against both the dataset quota (256GiB during this cohort; current value in the [CSI README](../proxmox-csi.md)) and physical pool free space.
 5. Populate file targets from the original immutable archives (ConvertX uses only its verified fresh initialization archive), verify every byte and POSIX field, create the identity marker only after equality, and prove helper and physical attachment retirement. For SQL targets, use only the dedicated role, verify the physical database and empty schema, import once, independently export/restore the actual target and compare every application field, native migration record and allocator. Protect a separate encrypted SQL recovery on both media before authority.
 6. Merge only the intended activation PR after exact-head hosted checks and Argo diff review. Compare complete current-Git workload/configuration with the frozen candidate. Mark authority before the first request permitting a writer, then sync only that app while the remaining owners stay held.
 7. Verify native probes, guards, original Services/endpoints, retained physical identities and credentials. Prove Pod recreation and healthy worker movement for worker apps, then remove the temporary placement pin. CrowdSec retains its existing LAPI master placement and verifies all three agents.
@@ -47,7 +47,7 @@ After all apps pass, compare the full current desired/live resources, reconcile 
 
 ## Recovery and growth
 
-The `operations-home-csi-cutover-20261017` encrypted recovery copies and keys on the operator workstation and VM300 and the cold ZFS snapshots were [deleted on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16). The existing Ansible-vault-managed Sealed Secrets key is required to recover encrypted application declarations and is never exported into app fixtures.
+The `operations-home-csi-cutover-20261017` encrypted recovery copies and keys on the operator workstation and VM300 and the cold ZFS snapshots were [deleted on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16). The existing Ansible-vault-managed Sealed Secrets key is required to recover encrypted application declarations and is never exported into app fixtures.
 
 Recover the accepted target; there is no NFS copy to fall back to. Keep original operation receipts and inspect an uncertain native PID/boot/start-time generation before any continuation.
 

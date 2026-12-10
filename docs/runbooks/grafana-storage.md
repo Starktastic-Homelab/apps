@@ -3,7 +3,7 @@
 Private files now live on the NFS claim `monitoring/grafana-files` (see the
 [ordinary-file runbook](ordinary-file-storage.md)). The `grafana-data-block` volume and
 `vm-9999-grafana.raw` described below, and the original NFS source, were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16); those parts of this page are history.
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16); those parts of this page are history.
 
 Grafana keeps its database state in shared PostgreSQL and its private files,
 including plugins, on retained Proxmox CSI. Startup requires accepted current
@@ -43,7 +43,7 @@ shared PostgreSQL backup/recovery workflow and recover private files from their
 
 The original `monitoring/kube-prometheus-stack-grafana` NFS source, its admission
 hold, the raw disk and the cutover recovery ciphertexts on VM300 and the operator workstation
-were [retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16). The scheduled full PostgreSQL backup covers
+were [retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16). The scheduled full PostgreSQL backup covers
 the Grafana role and database; it does not cover private files.
 
 See the [qualification report](../superpowers/reports/2026-10-16-grafana-assessment.md)

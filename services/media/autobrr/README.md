@@ -33,7 +33,7 @@ restored bytes, metadata and SQLite integrity before opening the CSI writer.
 Filebrowser's writable parent-directory access and the NFS provisioner were
 stopped during the cold copy. The old `media/autobrr` NFS source, its Pod
 admission hold and the cold backup were
-[retired on 2026-11-16](../../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16);
+[retired on 2026-11-16](../../../docs/proxmox-csi.md#retired-migration-sources-2026-11-16);
 recover from the retained volume and its backups, never from an old SQLite copy.
 
 PostgreSQL enrollment remains available but unused by Autobrr. The pinned stock

@@ -102,5 +102,5 @@ the target from a validated current backup under a separately reviewed recovery
 procedure. Never force detach or delete a disk to clear a failed operation.
 
 The original source PVC/PV, NFS data, its `redis-source-hold` admission policy,
-the `redis-retained` cold snapshot and the encrypted copies and keys were [retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16). Temporary plaintext and binary
+the `redis-retained` cold snapshot and the encrypted copies and keys were [retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16). Temporary plaintext and binary
 staging logs are cleaned by exact owned inventory, not broad path matching.

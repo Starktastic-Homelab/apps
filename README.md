@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/diagrams/banner.svg" alt="apps, stage 4 of 4 of Starktastic Homelab: every workload on the cluster, discovered from Git and synced by Argo CD. 77 apps, 62 services, 4 sync waves, 22 ADRs, 5 workflows.">
+  <img src="docs/diagrams/banner.svg" alt="apps, stage 4 of 4 of Starktastic Homelab: every workload on the cluster, discovered from Git and synced by Argo CD. 77 apps, 62 services, 4 sync waves, 22 ADRs, 6 workflows.">
 </p>
 
 <p align="center">
@@ -176,6 +176,7 @@ pings healthchecks.io, which sends mail when the pings stop, so a dead Alertmana
 | `format.yaml` | pull request | Prettier for YAML and JSON, shfmt for shell; commits the result to the branch |
 | `image-scan.yml` | Mondays 06:00 UTC, manual | Trivy over every image a `values.yaml` references; findings go to the Security tab and never block a merge |
 | `readme-images.yml` | pull request that touches Markdown or `docs/diagrams/` | Checks that every image a Markdown file references exists |
+| `storage-dispatch.yaml` | push to `main` that changes `retained-volumes.json` | Sends `storage-changed` to ansible, so the storage VM reconciles now instead of at the next hourly run (ADR 0017) |
 
 The refresh is scoped. A change to `templates/globals.yaml`, the ingress chart or `bootstrap/` refreshes
 everything, and `templates/common.yaml` refreshes all services. A file under `services/` or
@@ -217,7 +218,7 @@ To add a service:
   alert exclusions, probe paths, the FlareSolverr exception in Falco, and the alert policy check.
 - [Storage runbooks](docs/runbooks/): storage and recovery, one file per app or group of apps.
 - [Storage VM runbooks](docs/runbooks/) (`storage-vm-*.md`): retained block volumes on the storage VM; the
-  [k3s-block quota](infrastructure/system/proxmox-csi/README.md) record.
+  [k3s-block quota](docs/proxmox-csi.md) record.
 - [PostgreSQL enrollment](docs/operations/postgresql-enrollment.md) and its
   [qualification results](docs/operations/postgresql-enrollment-qualification.md).
 - [Architecture decision records](docs/adr/README.md) and the [security policy](SECURITY.md).

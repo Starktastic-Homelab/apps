@@ -19,11 +19,11 @@ starts. Never write or rewrite the marker by hand.
 
 The PV/PVC are Retain, RWOP and protected from Argo prune/delete. Do not remove
 those protections to resolve an attachment problem. The accepted rare storage-fault
-recovery procedure is in the [CSI runbook](../../infrastructure/system/proxmox-csi/README.md).
+recovery procedure is in the [CSI runbook](../proxmox-csi.md).
 
 For growth, increase the PVC request through Git, verify backend/filesystem
 expansion, then reconcile the declarative PV capacity. Account for the NAS dataset's
-aggregate quota (current value in the [CSI README](../../infrastructure/system/proxmox-csi/README.md)) before expansion; raising quota
+aggregate quota (current value in the [CSI README](../proxmox-csi.md)) before expansion; raising quota
 is a separate reviewed change. Remeasure available space before growth.
 
 ## Backup and recovery
@@ -45,7 +45,7 @@ The [iSCSI cleanup plan](../superpowers/plans/2026-10-06-retire-jellyfin-iscsi.m
 removed unused export metadata, driver, old bindings and guards. The ZVOL
 `apps/iscsi` and TrueNAS snapshot task 2 were deleted on 2026-11-15. The October
 backup of the pre-cutover iSCSI source was most likely among the
-[recovery copies deleted on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16); treat it as gone.
+[recovery copies deleted on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16); treat it as gone.
 
 ## Historical tools
 
@@ -60,7 +60,7 @@ admission policy were retired on 2026-11-16. The archive under
 TrueNAS after the retirement. Until they age out, copies remain in the `apps/pv`
 snapshots, the `usbbk` replica and the off-site restic `daily` snapshots under
 `/srv/backup-src/pv/media/jellyfin-config`; the longest-lived is the 2026-11-15 weekly.
-The [CSI README](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16)
+The [CSI README](../proxmox-csi.md#retired-migration-sources-2026-11-16)
 states when the restic copies age out (about 2027-01-10, not pinned).
 
 Cleanup merges Ansible first. Keep the Apps cleanup PR draft until owned NAS

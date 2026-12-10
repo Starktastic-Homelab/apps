@@ -3,7 +3,7 @@
 Private files now live on the NFS claim `operations/ntfy-files` (see the
 [ordinary-file runbook](ordinary-file-storage.md)). The `ntfy-data-block` volume and
 `vm-9999-ntfy.raw` described below, and the original NFS source, were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16); those parts of this page are history.
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16); those parts of this page are history.
 
 ntfy stores its database state in shared PostgreSQL and its attachments on retained
 Proxmox CSI. Runtime startup requires accepted enrollment, retained filesystem
@@ -36,7 +36,7 @@ PostgreSQL backup/recovery workflow.
 
 The original `ntfy-config` and `ntfy-cache` sources, their admission hold, the raw
 image and the encrypted cutover recovery copies were
-[retired on 2026-11-16](../../infrastructure/system/proxmox-csi/README.md#retired-migration-sources-2026-11-16).
+[retired on 2026-11-16](../proxmox-csi.md#retired-migration-sources-2026-11-16).
 
 The initial conversion uses the unchanged importer from ntfyv2.29.0. Source schema
 markers must not be edited. Populated `user_email`/`user_magic_link`, duplicate

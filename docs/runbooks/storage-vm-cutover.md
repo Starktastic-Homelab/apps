@@ -4,6 +4,11 @@ Moving one volume from its Proxmox CSI image to the storage VM (ADR 0017, Migrat
 form of migration plan Task 4.T. The plan has the full commands, the evidence files and the D14 pair and wave-6
 deltas; where this runbook and Task 4.T differ, Task 4.T wins.
 
+**History.** Every cutover is done, and Task 5.9 removed the copy tool (`migrate_volume.py`, `copy_volume.sh`) and
+its ServiceAccount. The `[TOOL]` steps, the copy Job and the R2 reverse copy cannot run any more: there is no
+rollback by reverse copy. Other runbooks still use "Lock", "Hold", "Lift the hold and the 6-minute watch" and
+"Stale lock"; those sections stay current, except the steps marked History.
+
 **No lab evidence for the copy.** The lab never ran a copy Job; it only bound a Block pair (lab report `:337`). Every
 command here is `(not rehearsed)` until the first cutover (tempo) records it.
 
@@ -95,7 +100,8 @@ storage VM under it.
    CR's `spec.replicas` to 0 (never the operator's StatefulSet). Plus any extra hold the 4.W row names.
 8. Wait for a cold source, polling every 15 s for up to 10 min: no pod on `<old_claim>`, no VA on `<old_pv>`, the
    `qm config` grep empty. **Never force-detach.**
-9. `[TOOL]` `cd <apps clone> && python3 scripts/storage/migrate_volume.py precheck <id>`. Expected: exit 0. Any
+9. History (no copy tool since Task 5.9).
+   `[TOOL]` `cd <apps clone> && python3 scripts/storage/migrate_volume.py precheck <id>`. Expected: exit 0. Any
    `refused:` line is a stop.
 
 ## precheck, render, apply, Job
@@ -173,7 +179,8 @@ The old binding files go; the old image stays as the rollback copy.
 
 1. **Ben OK.** `[K]` delete Job `migrate-<id>`, ConfigMap `migrate-<id>`, PVCs `migrate-src-<id>` and
    `migrate-dst-<id>`, then PVs `migrate-src-<id>` and `migrate-dst-<id>`. Both PVs are `Retain`: no data is touched.
-2. `[TOOL]` `cd <apps clone> && python3 scripts/storage/migrate_volume.py verify-teardown <id>`. Expected: exit 0.
+2. History (no copy tool since Task 5.9).
+   `[TOOL]` `cd <apps clone> && python3 scripts/storage/migrate_volume.py verify-teardown <id>`. Expected: exit 0.
 3. **Ben OK.** `[R]` `sh /run/homelab-cutover/lock.sh release <id> <owner>`, one row. Expected: `released`.
    Then dispatch `storage.yml`, **Ben OK**, `[W]` `gh workflow run storage.yml -R Starktastic-Homelab/ansible --ref
    main` `(not rehearsed)`. Expected: a green run. A change that merged under the lock (the switch PR's lock-held

@@ -263,7 +263,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual(len(digests), 1, digests)  # every guard on one python digest
 
     def test_only_the_guard_init_mounts_its_claim(self):
-        # The reverse source gate (migrate_volume.py render_gate) needs exactly one init container on the claim.
+        # Written for the copy tool's reverse source gate (removed in Task 5.9). Kept: only the guard init mounts its claim.
         # shortcut: app-template advancedMounts form only; operator and Bitnami templates are checked live by render.
         checked = 0
         for d, _, values in apps():

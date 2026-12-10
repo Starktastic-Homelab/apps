@@ -76,7 +76,7 @@ node:
   driverRegistrar:
     image:
       registry: registry.k8s.io/sig-storage/csi-node-driver-registrar
-      tag: v2.9.0@sha256:4da2674bae016b1011c2042cb719cffd9a80d34f3cf933c705b425054f86cea9
+      tag: v2.9.4@sha256:fe2bdb2ad018e4265df17b4c14107b4e216dba59a3de5e4a124e50ab7f6f816c
     verbosityLevel: 2
 
 csiProxy:

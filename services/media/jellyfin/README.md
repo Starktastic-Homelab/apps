@@ -9,12 +9,14 @@ rendered by
 Git restores the binding after a cluster rebuild; routine Terraform
 replacement does not require a Velero checkpoint or manual backup verification.
 
-The unused iSCSI driver, bindings, credentials and generation guards are retired
-through the [cleanup plan](../../../docs/superpowers/plans/2026-10-06-retire-jellyfin-iscsi.md).
+History: from October 2026 until 2026-12-03 `/config` was the Proxmox CSI claim
+`jellyfin-config-block` (its image was deleted on 2026-12-10); before that it was an iSCSI volume
+served by TrueNAS. That older TrueNAS iSCSI driver, its bindings, credentials and
+generation guards are retired through the [cleanup plan](../../../docs/superpowers/plans/2026-10-06-retire-jellyfin-iscsi.md).
 The ZVOL `apps/iscsi` and TrueNAS snapshot task 2 were deleted on 2026-11-15.
 The verified October off-NAS backup of the pre-cutover iSCSI source was most
 likely among the [recovery copies deleted on 2026-11-16](../../../docs/proxmox-csi.md#retired-migration-sources-2026-11-16); treat it as gone. There is no
-iSCSI rollback path. LDAP scheduling resumed and its first run completed successfully
+rollback path to the TrueNAS iSCSI source. LDAP scheduling resumed and its first run completed successfully
 after [production acceptance](../../../docs/superpowers/reports/2026-10-06-proxmox-csi-jellyfin-cutover.md).
 
 Production was upgraded from **10.11.11 to 12.1** on September 17, 2026.
@@ -209,8 +211,9 @@ were verified before LDAP synchronization resumed. Keep the old plugin archive.
 
 During the first production full scan, a SQLite `database is locked` timeout
 interrupted a playback-progress write. Library requests returned to normal after the scan.
-The database was on NFS during that upgrade. The separate October storage cutover
-now mounts the preserved ext4 filesystem through Proxmox CSI.
+The database was on NFS during that upgrade. It is now on the retained
+`jellyfin-iscsi` volume on the storage VM (see the
+[storage runbook](../../../docs/runbooks/jellyfin-storage.md)).
 
 ## Rollback
 

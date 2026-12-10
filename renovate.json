@@ -166,6 +166,12 @@
       "groupName": "immich monorepo"
     },
     {
+      "description": "Group the ExcaliDash frontend and backend images by name: one upstream release run pushes both under the same tag, both run in one pod, and a release can change the API on both sides plus the schema (0.7.0). Split, they merged up to 20 h apart (0.6.7), each with a restart. By name because the image labels give the frontend nginx-unprivileged's source URL and the backend none, so the monorepo preset never matches.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["zimengxiong/excalidash-frontend", "zimengxiong/excalidash-backend"],
+      "groupName": "excalidash"
+    },
+    {
       "description": "Merge Karakeep Meilisearch engine updates manually: a version change discards the rebuildable index (ADR 0010), so search is empty until an admin runs Reindex All Bookmarks.",
       "matchDatasources": ["docker"],
       "matchFileNames": ["services/operations/karakeep/values.yaml"],

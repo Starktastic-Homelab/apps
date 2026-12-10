@@ -208,11 +208,6 @@
         "services/media/qbittorrent-ru/**"
       ],
       "automerge": false
-    },
-    {
-      "description": "FREEZE 2026-12-10: no auto-merge until the ADR 0017 Task 5.13 Step 15 k3s rebuild is done and every app is Healthy. Last rule, so it wins. Revert after.",
-      "matchPackageNames": ["*"],
-      "automerge": false
     }
   ],
   "customManagers": [

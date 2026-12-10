@@ -9,7 +9,7 @@ controller:
     enabled: true
     image:
       registry: registry.k8s.io/sig-storage/csi-attacher
-      tag: v4.4.0@sha256:4ca52e3a4ef2c392f919da80670eee6da6059689d217022729988afd12ad5a82
+      tag: v4.13.1@sha256:adf565393a126e5feddde74a413ce2c7820aae019d3b0428021891b402c72e11
     verbosityLevel: 2
   externalProvisioner:
     enabled: false

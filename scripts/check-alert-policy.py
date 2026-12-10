@@ -530,6 +530,17 @@ for alert, series, at, expected in [
      []),
     ("MaintenanceLockStale",
      [(f'storage_maintenance_lock_created_timestamp_seconds{{{S},operation=""}}', "0x450")], "450m", []),
+    # Backup (eval at 600m = 36000 s): a success 9 h ago fires, 7.5 h ago stays quiet; no series (backup disabled)
+    # stays quiet for both alerts; a failed run fires, a good one does not.
+    ("StorageBackupStale", [(f'storage_backup_last_success_timestamp{{{S},vg="retained",id="grafana"}}', "3600x600")],
+     "600m", [(f'{{{S},vg="retained",id="grafana"}}', 32400)]),
+    ("StorageBackupStale", [(f'storage_backup_last_success_timestamp{{{S},vg="retained",id="grafana"}}', "9000x600")],
+     "600m", []),
+    ("StorageBackupStale", [(f"up{{{S}}}", "1x30")], "30m", []),
+    ("StorageBackupRunFailed", [(f"storage_backup_last_run_success{{{S}}}", "0x30")], "30m",
+     [(f'{{__name__="storage_backup_last_run_success",{S}}}', 0)]),
+    ("StorageBackupRunFailed", [(f"storage_backup_last_run_success{{{S}}}", "1x30")], "30m", []),
+    ("StorageBackupRunFailed", [(f"up{{{S}}}", "1x30")], "30m", []),
     ("NodeOutOfServiceTaintStuck",
      [('kube_node_spec_taint{node="worker-01",key="node.kubernetes.io/out-of-service",value="nodeshutdown",effect="NoExecute"}', "1x30")],
      "30m",

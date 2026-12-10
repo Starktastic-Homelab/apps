@@ -777,6 +777,15 @@ goes through the tag, so the normal unfence clears it later:
   working, and one ZFS snapshot is crash-consistent across every retained volume.
 - The `regen` disk is excluded from restic by one path. It is added **next to** the five `vm-9999-*.raw` excludes,
   which go at Retirement, and `test_excludes_cover_regenerable_images` gains it.
+- **Storage-VM backup path** (retained-backup design, D43, 2026-12-10). Built in ansible and merged disabled; it runs
+  alongside the ZFS path until the exit criteria in Deferred. Every 6 hours (03/09/15/21:26 Asia/Jerusalem),
+  `storage-backup` takes a classic LVM snapshot `<id>_bk` of each ledgered LV in `retained` and `regen`, one at a time
+  (the LIO lock is held only around `lvcreate` and `lvremove`), mounts it read-only and runs restic to a local
+  append-only rest-server repo on pve (`usbbk`). A nightly `restic copy`, off until the local path is green, takes the
+  `retained` snapshots to the existing off-site repo; `regen` stays local. Each volume is crash-consistent on its own,
+  at its own time, not across volumes. The reconcile ignores `*_bk` LVs and defers an extend or expiry of an id that
+  has one (`backup-busy`, not a failure). `StorageBackupStale` and `StorageBackupRunFailed` alert. Restores are per
+  file or per volume, in place (`storage-vm-restore.md`, "Local restic repo"), and need no ZFS.
 - A dump rule alarms on a missing or stale `retained` image. It is added at the first `retained` cutover (karakeep-data,
   in the wave-1 karakeep outage, D14), not before, because the
   rule checks mtime.
@@ -859,10 +868,12 @@ goes through the tag, so the normal unfence clears it later:
   lock until a person releases it (D31).
 - **Snapshot reserve.** apps CI (`scripts/check-retained-inventory.py`) also refuses an inventory whose sizes in one VG
   leave less than a reserve free in that VG. The reserve is the largest entry's size in that VG, but at least 10% of
-  the VG's usable size (Ben, 2026-11-22). Why: one LVM snapshot of the largest volume must fit, for the deferred
-  storage-VM backup path (Consequences, Deferred). The reconcile's `no-space` check is unchanged: it guards only a
-  single create or extend against the VG's actual free space.
-- **Alerts** on VG free space and on dataset free space.
+  the VG's usable size (Ben, 2026-11-22). Why: one LVM snapshot of the largest volume must fit. The storage-VM backup
+  path (Backups) now uses it: each `<id>_bk` snapshot takes the VG's free space, capped at the origin's size. The
+  reconcile's `no-space` check is unchanged: it guards only a single create or extend against the VG's actual free
+  space, so one that lands during a backup run can be refused and the next run retries (D40).
+- **Alerts** on VG free space and on dataset free space. `storage_vg_free_bytes` counts a `<id>_bk` snapshot as free,
+  so the VG alert does not dip during a backup run.
 - **Growing a data disk:** `qm resize <storage-vm> virtio1|virtio2 +NG` (virtio-blk picks up the new size by itself), then
   `pvresize`, then a terraform PR that raises the disk's `size` to match. The `storage/` root uses the bpg provider,
   which attaches another VMID's disk with `path_in_datastore` and never moves or resizes a disk it does not own; telmate
@@ -879,12 +890,12 @@ adversarial verifier.
 | Requirement | How it is met |
 |---|---|
 | Slots | Two slots in total, both on the storage VM. The workers use none, because guest iSCSI has no per-VM disk budget. |
-| NAS-agnostic | Met for the live data path, which needs only an NFS export, the one the NAS serves today. The backup half is deferred (Ben, 2026-11-22): retained backups and the local ZFS-clone restore stay on the ZFS path for now, TrueNAS snapshots replicated into `usbbk/tn` with restic reading the replica. That is plain OpenZFS, not a TrueNAS-only feature, so another ZFS NAS keeps it once those jobs are rebuilt. A NAS without ZFS keeps the live data, and the restic snapshots already off-site restore without ZFS, but new backups and the ZFS-clone restore stop. So a storage-VM backup path, built, run alongside the ZFS path and restore-drilled, is a hard precondition of decommissioning TrueNAS (Consequences, Deferred); the per-VG snapshot reserve (Capacity) keeps that path possible. |
+| NAS-agnostic | Met for the live data path, which needs only an NFS export, the one the NAS serves today. The backup half is deferred (Ben, 2026-11-22): retained backups and the local ZFS-clone restore stay on the ZFS path for now, TrueNAS snapshots replicated into `usbbk/tn` with restic reading the replica. That is plain OpenZFS, not a TrueNAS-only feature, so another ZFS NAS keeps it once those jobs are rebuilt. A NAS without ZFS keeps the live data, and the restic snapshots already off-site restore without ZFS, but new backups and the ZFS-clone restore stop. So a storage-VM backup path, built, run alongside the ZFS path and restore-drilled, is a hard precondition of decommissioning TrueNAS (Consequences, Deferred); the per-VG snapshot reserve (Capacity) keeps that path possible. The storage-VM backup path (Backups, D43) is built and merged disabled; it does not need ZFS. The ZFS path keeps running until its exit criteria are met (Deferred). |
 | Rebuild | Reconnects from Git alone: the PV identity (portal, target IQN, LUN 0) and the worker IQNs come from Git, and the data disks survive VM rebuilds. |
 | Fail closed | A missing LV gives a target with no LUN 0, which the boot check fails and nothing can mount; the ledger, the tombstones and the hold refuse lost volumes; `blkid` detection and the guards stop blank or wrong ones. |
 | Stock software | Distribution packages and an upstream driver in a documented mode. The lifecycle engine (reconcile, ledger, holds, expiry), `storage-fencer` and the node DaemonSet patch are still local code; Ben accepted them as an exception to requirement 5 (2026-11-21). On 2026-11-22 Ben widened the exception into a rule: it also covers small local glue, with tests, that never writes retained data. It covers permanently the `csi-driver` preStop hold script in the chart values, the generic startup guard `guard.py` (read-only, apps#1707, D47) and the one-flag guard layer (read-only to data) and their CI check; and, separately, by name rather than by the rule (it writes retained data), temporarily the migration copy tool (`migrate_volume.py`, `copy_volume.sh`), whose cover expires when migration plan Task 5.9 deletes it at Retirement, once the last reverse-copy window has closed (Migration 4). Future local pieces are judged against that rule. None is a fork, a patched image or an adoption controller. |
 | SQLite | Stays on ext4 on a block device. |
-| Backups | Same replication path and off-site scope as today, so backups still need a ZFS NAS until the deferred storage-VM backup path replaces it (NAS-agnostic row; Consequences, Deferred); restore granularity becomes the whole image. |
+| Backups | Same replication path and off-site scope as today, so backups still need a ZFS NAS until the storage-VM backup path (Backups, D43; built, merged disabled) passes its exit criteria and replaces it (NAS-agnostic row; Consequences, Deferred); restore granularity becomes the whole image on the ZFS path, per file or per volume on the storage-VM path. |
 | Future NAS | It is the natural first piece of a later all-in-one Debian NAS: a VG can `pvmove` onto new disks online. |
 
 **Rejected:**
@@ -973,17 +984,26 @@ adversarial verifier.
   ZFS-clone restore rely on ZFS snapshots replicated from the NAS into `usbbk/tn`. Ben deferred the backup half of
   requirement 2 (2026-11-22): TrueNAS is not decommissioned until the storage-VM backup path is in place (Deferred).
   Until then, a NAS without ZFS would keep the restic snapshots already off-site restorable, but stop new backups and
-  the ZFS-clone restore.
+  the ZFS-clone restore. The storage-VM path (Backups) is built and needs no ZFS; it replaces this only after the exit
+  criteria.
 
 **Deferred**
 
 - **NAS-agnostic backups** (requirement 2, backup half; Ben, 2026-11-22). Retained backups stay on the ZFS path for
-  now: TrueNAS snapshots replicated to `usbbk/tn`, restic reading the replica. The replacement is a storage-VM backup
-  path: an LVM snapshot of each retained LV inside the storage VM, then restic from the storage VM to the off-site
-  repo. It is a hard precondition of decommissioning TrueNAS: it is built, runs alongside the ZFS path for a while,
-  and a restore from it is drilled; only then does the ZFS path go. Restores from existing off-site restic snapshots
-  do not need ZFS; only taking new backups and the local ZFS-clone restore do. It is not built in the migration plan;
-  the per-VG snapshot reserve (Capacity) keeps it possible.
+  now: TrueNAS snapshots replicated to `usbbk/tn`, restic reading the replica. The replacement is the storage-VM backup
+  path (Backups; retained-backup design, D43): an LVM snapshot of each LV inside the storage VM, restic from the storage
+  VM to a local rest-server repo on pve, and a nightly `restic copy` of `retained` to the off-site repo. It is built
+  (2026-12-10) and merged disabled; the copy is enabled last. It is a hard precondition of decommissioning TrueNAS.
+  The ZFS path keeps running until all of these hold (design section 8):
+  - 4 weeks (proposed in the design, not yet confirmed by Ben), counted from the enabled off-site copy, with no missed
+    6-hour run per volume and no failed nightly copy, or each failure explained and fixed;
+  - drills passed: one app's files and one whole volume from the local repo, one volume from the off-site repo on a
+    machine that is not pve (with the key-kit DR steps), and one `regen` volume;
+  - the restore runbooks merged.
+
+  Retiring the ZFS path for `apps/k3s-block` (the TrueNAS snapshot task and replication, the `daily` tag's `k3s-block`
+  path, the `regen` exclude) is then a separate change with Ben's OK. Restores from existing off-site restic snapshots
+  do not need ZFS; only taking new backups and the local ZFS-clone restore do.
 
 **Open questions**
 

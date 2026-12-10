@@ -37,13 +37,17 @@ An inventory size PR. The reconcile runs `lvextend`, then on the worker with a l
      lock (D40). The next hourly run retries on its own. Grow the data disk, or lower the size again.
    - A volume that stops fitting between the dry run and the apply fails the apply and keeps the lock (D31).
 4. **Read the run.** `[W]` `gh run view <run id> -R Starktastic-Homelab/ansible --log | grep -E
-   "extend|Rescan|Grow the filesystem|refused:|error:"` (one row) `(not rehearsed)`.
+   "extend|Rescan|Grow the filesystem|refused:|error:|deferred:"` (one row) `(not rehearsed)`.
    Expected: an `extend` action for the id, then on the worker `Rescan the session` and `Grow the filesystem online`
-   changed. No `refused:` or `error:` line.
+   changed. No `refused:` or `error:` line. `deferred: <id>: backup-busy` instead: a backup run holds a snapshot
+   (step 5); the next hourly run grows it.
 5. **Check the size where it changed.**
    - `[S]` `lvs --devices <PV of vg> --readonly --noheadings --units b -o lv_name,lv_size <vg>/<id>`
      `(not rehearsed)`. Expected: the new size in bytes.
    - `[K]` `get pv <id> -o jsonpath='{.spec.capacity.storage}'`. Expected: the new size.
+   - An `<id>_bk` LV during a backup run (03/09/15/21:26 Asia/Jerusalem) is expected: it is `storage-backup`'s
+     snapshot of `<id>`. While it exists the reconcile skips the extend with `deferred: <id>: backup-busy` (the run
+     stays green); the next hourly run grows it. The next `storage-backup` run removes a leftover `_bk` LV.
    - Inside the app's pod: `df -B1 <mount path>`. Expected: about the new size, with no restart (lab Check 7:
      `2,077,073,408` bytes after 1 Gi to 2 Gi).
    - Not `kubectl get pvc`: the PVC request is the constant `1Mi` for every entry, and a bound static PVC never

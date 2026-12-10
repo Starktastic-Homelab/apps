@@ -184,6 +184,10 @@ from the hand rows `rows-post2.json` (qmstart warnings, canary journal) and `row
    - `journalctl -b -u rtslib-fb-targetctl --no-pager -o short-iso | head -12`;
    - `vgs ... -o vg_tags retained` and `nft list set inet filter fenced`;
    - `dumpe2fs -h /dev/<vg>/<lv>` for each retained LV: no `FS Error count` `(not rehearsed)`.
+   - An `<id>_bk` LV during a backup run (03/09/15/21:26 Asia/Jerusalem) is expected: it is `storage-backup`'s
+     snapshot of `<id>`, so the `ident` LV rows may differ by one. A reboot mid-run leaves it behind; the reconcile
+     ignores it and defers an extend or expiry of `<id>` (`deferred: <id>: backup-busy`), and the next
+     `storage-backup` run removes it.
 
    Expected (F2): `rtslib-fb-targetctl` and `storage-fencer` active 5 s after boot, `NRestarts` 0, before the first
    `storage.yml` run; identity identical; `retained` has `hold_fence` and no `fenced:` tag; the `fenced` set is empty.

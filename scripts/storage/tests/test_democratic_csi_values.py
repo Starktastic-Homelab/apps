@@ -250,10 +250,12 @@ class MountPropagationTests(unittest.TestCase):
                                   f"{c['name']}:{m['name']}")
 
     def test_registrar_mounts(self):
-        # v2.9.0 never reads the kubelet dir: --mode=kubelet-registration-probe just exits 0.
+        # The registrar never reads the kubelet dir: --mode=kubelet-registration-probe just exits 0 (since v2.9.0),
+        # and the normal mode opens only /registration and the CSI socket. Source-checked through v2.18.1; a bump
+        # fails here until the next version is checked the same way.
         reg = by_name(node_ds(DOCS)['initContainers'])['driver-registrar']
         self.assertEqual([m['name'] for m in reg['volumeMounts']], ['socket-dir', 'registration-dir'])
-        self.assertIn(':v2.9.0@', reg['image'])
+        self.assertIn(':v2.18.1@', reg['image'])
 
 if __name__ == '__main__':
     unittest.main()

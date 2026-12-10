@@ -545,6 +545,34 @@ for alert, series, at, expected in [
         }],
     })
 
+kube_vip = {
+    rule["alert"]: rule["expr"]
+    for group in load("infrastructure/configs/templates/kube-vip/prometheus-rules.yaml")["spec"]["groups"]
+    for rule in group["rules"]
+}
+vip_up = 'up{instance="10.9.9.50:2112",job="kube-vip-cp-metrics",namespace="kube-system"}'
+vip_restarts = 'kube_pod_container_status_restarts_total{namespace="kube-system",pod="kube-vip-cp-x",container="kube-vip"}'
+kube_vip_tests = []
+# Each case is its own test so absent() sees only that case's series. Flapping: the 2026-11 pattern
+# (a restart an hour or more often) fires; a single restart, a one-off VIP blip, stays quiet.
+for up, restarts, down, flapping in [
+    ("1x400", "0x400", [], []),
+    ("1x5 0x395", "0x400", [(vip_up, 0)], []),
+    ("1x5 stale", "0x400", [('{job="kube-vip-cp-metrics"}', 1)], []),
+    ("1x400", "0x200 1x200", [], []),
+    ("1x400", " ".join(str(minute // 60) for minute in range(401)), [],
+     [(vip_restarts.replace("kube_pod_container_status_restarts_total", ""), 6)]),
+]:
+    kube_vip_tests.append({
+        "interval": "1m",
+        "input_series": [{"series": vip_up, "values": up}, {"series": vip_restarts, "values": restarts}],
+        "promql_expr_test": [
+            {"expr": kube_vip[name], "eval_time": "400m",
+             "exp_samples": [{"labels": labels, "value": value} for labels, value in expected]}
+            for name, expected in [("KubeVipDown", down), ("KubeVipLeaderFlapping", flapping)]
+        ],
+    })
+
 subprocess.run(
     [*(sys.argv[1:] or ["promtool"]), "test", "rules", "/dev/stdin"],
     input=yaml.safe_dump({
@@ -553,7 +581,7 @@ subprocess.run(
             "interval": "1m",
             "input_series": inputs,
             "promql_expr_test": checks,
-        }, *crowdsec_tests, *admin_gate_tests, *ci_tests, *storage_tests],
+        }, *crowdsec_tests, *admin_gate_tests, *ci_tests, *storage_tests, *kube_vip_tests],
     }),
     text=True,
     check=True,

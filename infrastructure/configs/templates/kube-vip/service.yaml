@@ -8,8 +8,9 @@ metadata:
     app.kubernetes.io/component: metrics
 spec:
   clusterIP: None
+  # Pod labels come from `kube-vip manifest daemonset` in ansible roles/k3s_init (kube-vip-ds renamed to -cp).
   selector:
-    app: kube-vip-cp
+    app.kubernetes.io/name: kube-vip-cp
   ports:
     - name: metrics
       protocol: TCP

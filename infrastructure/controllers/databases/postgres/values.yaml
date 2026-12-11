@@ -26,7 +26,7 @@ auth:
 # tags, and any one of them breaking takes the whole database offline.
 image:
   repository: bitnami/postgresql
-  tag: "latest@sha256:b418fd5f001c272aad93ac1febf783f543ee45d8e359d58bd5afc3d2a9b62290"
+  tag: "latest@sha256:0d2c08b19e3897190f19a8da20e6546157c08618d17fede12acd89d56485c4de"
 primary:
   replicaCount: 1
   # postgres is PID 1, so the pod's SIGTERM is a smart shutdown that waits for every client (~80) to disconnect;

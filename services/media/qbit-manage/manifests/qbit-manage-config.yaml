@@ -43,6 +43,8 @@ data:
       movies: "/data/torrents/movies"
       tv: "/data/torrents/tv"
       music: "/data/torrents/music"
+      books: "/data/torrents/books"
+      other: "/data/torrents/other"
 
     tracker:
       aither:

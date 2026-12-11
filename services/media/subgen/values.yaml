@@ -7,7 +7,7 @@ controllers:
       main:
         image:
           repository: mccloud/subgen
-          tag: 2026.12.4-cpu@sha256:0d1b317dea5e255706efd5dd3fcca0b837bdcaac3cecea26a64a23c87fb76171
+          tag: 2026.12.5-cpu@sha256:0cc52d3169a528689cebc8dec8e6102f1aa189e9df50ffc7b54a56ba43998269
         env:
           WHISPER_MODEL: "small"
           TRANSCRIBE_DEVICE: "cpu"

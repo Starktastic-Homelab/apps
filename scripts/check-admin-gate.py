@@ -53,7 +53,7 @@ GATED: set[str] = {ADMIN_HOST} | {
     f"{h}.{INTERNAL}" for h in (
         "pgadmin", "traefik", "falco", "grafana", "changedetection", "zigbee2mqtt",
         "bazarr", "cineplete", "lidarr", "lingarr", "prowlarr",
-        "qbittorrent", "qbittorrent-ru", "radarr", "radarr-ru", "sonarr", "sonarr-ru",
+        "qbit-manage", "qbit-manage-ru", "qbittorrent", "qbittorrent-ru", "radarr", "radarr-ru", "sonarr", "sonarr-ru",
     )
 }
 ADMIN_NS, ADMIN_APP = "operations", "homepage-admin"

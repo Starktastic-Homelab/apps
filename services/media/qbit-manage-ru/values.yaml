@@ -3,3 +3,10 @@
 persistence:
   qbit-config:
     name: qbit-manage-ru-config
+controllers:
+  main:
+    containers:
+      main:
+        envFrom:
+          - secretRef:
+              name: qbit-manage-ru-web

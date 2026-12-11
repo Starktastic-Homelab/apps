@@ -2120,6 +2120,22 @@ data:
             fields:
             - leech
             - seed
+      - qBit Manage:
+          id: qbit-manage
+          icon: qbitmanage.png
+          description: Tags, share limits and cleanup for qBittorrent
+          href: https://qbit-manage.internal.starktastic.net
+          siteMonitor: http://qbit-manage.media:8181
+          namespace: media
+          app: qbit-manage
+      - qBit Manage RU:
+          id: qbit-manage-ru
+          icon: qbitmanage.png
+          description: Tags, share limits and cleanup for qBittorrent RU
+          href: https://qbit-manage-ru.internal.starktastic.net
+          siteMonitor: http://qbit-manage-ru.media:8181
+          namespace: media
+          app: qbit-manage-ru
       - Cleanuparr:
           id: cleanuparr
           icon: cleanuparr.png

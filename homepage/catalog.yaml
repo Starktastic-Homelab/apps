@@ -1407,6 +1407,18 @@ tiles:
       - type: qbittorrent
         url: http://qbittorrent-ru-main.media:8080
         fields: *torrent_counts
+  # Homepage has no qbit_manage widget (checked 2026-12-11), so these are plain tiles; source derives the
+  # link and the status check from the ingress.
+  qbit-manage:
+    name: qBit Manage
+    source: services/media/qbit-manage
+    icon: qbitmanage.png
+    description: Tags, share limits and cleanup for qBittorrent
+  qbit-manage-ru:
+    name: qBit Manage RU
+    source: services/media/qbit-manage-ru
+    icon: qbitmanage.png
+    description: Tags, share limits and cleanup for qBittorrent RU
   # No ingress, so nothing derives. Queue state from Unpackerr's own gauges.
   unpackerr:
     name: Unpackerr
@@ -2820,6 +2832,8 @@ pages:
             items:
               - qbittorrent
               - qbittorrent-ru
+              - qbit-manage
+              - qbit-manage-ru
               - cleanuparr
               - unpackerr
           - name: Subtitles

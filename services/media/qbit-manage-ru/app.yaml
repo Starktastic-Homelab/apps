@@ -4,3 +4,13 @@ deployPhase: services
 manifests: true
 baseApp: services/media/qbit-manage
 valuesOverride: true
+
+ingress:
+  enabled: true
+  host: qbit-manage-ru
+  domainType: "internal"
+  port: 8181
+  serviceName: qbit-manage-ru
+  auth: true
+  authAdmin: true # explicit, though inherited from baseApp (ADR 0014)
+  rateLimit: true

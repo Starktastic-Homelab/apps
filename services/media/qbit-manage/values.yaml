@@ -8,7 +8,7 @@ controllers:
         command:
           - sh
           - -c
-          - cp /config-source/config.yml /config/config.yml
+          - cp /config-source/config.yml /config/config.yml && cp /auth-source/qbm_settings.yml /config/qbm_settings.yml
         securityContext:
           runAsUser: 1000
           runAsGroup: 1000
@@ -19,20 +19,43 @@ controllers:
           tag: v5.0.0@sha256:42eb8c7071f753192c7fbc55e398228fc803a25ca70f810d3fae0db3e8896c51
         env:
           QBT_SCHEDULE: "30"
+          # Since v5 the web UI and API are off unless this is set, and every request needs a login; there is
+          # no no-login or trust-the-proxy mode any more. Sign-in is OpenID Connect through the Authentik
+          # application qbit-manage (one provider for both instances). The init container copies
+          # qbm_settings.yml (mode oidc, client ID and secret, oidc_claim_first_login) from the sealed
+          # qbit-manage-oidc secret into the /config emptyDir at each start, so the first Authentik sign-in
+          # after a restart binds the account again; only authentik Admins get past the gate and the
+          # application's binding. Settings or config edits made in the UI last only until the pod restarts,
+          # since config.yml is copied from the ConfigMap the same way. Git stays the source.
+          QBT_WEB_SERVER: "true"
+          QBT_PORT: "8181"
+          QBT_PUBLIC_URL: "https://qbit-manage.internal.starktastic.net"
         securityContext:
           runAsUser: 1000
           runAsGroup: 1000
         probes:
           liveness:
             enabled: false
+          # Readiness only: if the web server can't start, the pod drops out of the Service but the
+          # scheduled runs go on. /api/health is the one path that needs no login.
           readiness:
-            enabled: false
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /api/health
+                port: 8181
+              periodSeconds: 30
+              failureThreshold: 3
           startup:
             enabled: false
 
 service:
   main:
-    enabled: false
+    controller: main
+    ports:
+      http:
+        port: 8181
 
 persistence:
   config:
@@ -49,6 +72,15 @@ persistence:
         copy-config:
           - path: /config-source/config.yml
             subPath: config.yml
+            readOnly: true
+  qbm-auth:
+    type: secret
+    name: qbit-manage-oidc
+    advancedMounts:
+      main:
+        copy-config:
+          - path: /auth-source/qbm_settings.yml
+            subPath: qbm_settings.yml
             readOnly: true
   media:
     enabled: true

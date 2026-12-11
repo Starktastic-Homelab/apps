@@ -6,4 +6,4 @@ manifests: true
 chart:
   repo: https://traefik.github.io/charts
   name: traefik
-  version: 42.4.3
+  version: 43.2.0

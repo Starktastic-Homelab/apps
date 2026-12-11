@@ -29,6 +29,9 @@ controllers:
           # since config.yml is copied from the ConfigMap the same way. Git stays the source.
           QBT_WEB_SERVER: "true"
           QBT_PORT: "8181"
+          # Without it v5 binds 0.0.0.0 only if it detects Docker (/.dockerenv or a docker/kubepods cgroup line).
+          # In these pods it didn't, listened on 127.0.0.1, and the probe and Service got connection refused.
+          QBT_HOST: "0.0.0.0"
           QBT_PUBLIC_URL: "https://qbit-manage.internal.starktastic.net"
         securityContext:
           runAsUser: 1000

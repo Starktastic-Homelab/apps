@@ -169,6 +169,6 @@ metrics:
   # that reason, not for the metrics themselves.
   image:
     repository: bitnami/postgres-exporter
-    tag: "latest@sha256:d196b49967ab556479842900927c87ece1333dfe74b964693c098a25f6d0f1b5"
+    tag: "latest@sha256:5c8a8d1d70291225b690aa2d0fd9278378a41a8f729edc1466608a79a185bbd5"
   serviceMonitor:
     enabled: true

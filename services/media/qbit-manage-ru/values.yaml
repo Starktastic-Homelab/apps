@@ -3,10 +3,11 @@
 persistence:
   qbit-config:
     name: qbit-manage-ru-config
+  qbm-auth:
+    name: qbit-manage-ru-oidc
 controllers:
   main:
     containers:
       main:
-        envFrom:
-          - secretRef:
-              name: qbit-manage-ru-web
+        env:
+          QBT_PUBLIC_URL: "https://qbit-manage-ru.internal.starktastic.net"

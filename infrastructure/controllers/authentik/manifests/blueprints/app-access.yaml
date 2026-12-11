@@ -112,6 +112,18 @@ entries:
       enabled: true
       negate: false
 
+  # qbit-manage: OIDC sign-in for both qbit_manage web UIs (v5 has no no-login mode). The application and its
+  # provider are UI-managed; create them before this entry applies, or the whole import fails.
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, qbit-manage]]
+      group: !Find [authentik_core.group, [name, "authentik Admins"]]
+      order: 0
+    state: present
+    attrs:
+      enabled: true
+      negate: false
+
   - model: authentik_policies.policybinding
     identifiers:
       target: !Find [authentik_core.application, [slug, vaultwarden]]

@@ -47,7 +47,7 @@ prometheus:
         type: RuntimeDefault
     initContainers:
       - name: retained-state
-        image: python@sha256:8c9a3bf2d6dea60d60a2ae2a07c2b2fb1e7d8daed64b146b6792c74ae0d62ac4
+        image: python@sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
         command:
           - python3
           - -I
@@ -131,7 +131,7 @@ alertmanager:
         type: RuntimeDefault
     initContainers:
       - name: retained-state
-        image: python@sha256:8c9a3bf2d6dea60d60a2ae2a07c2b2fb1e7d8daed64b146b6792c74ae0d62ac4
+        image: python@sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
         command:
           - python3
           - -I
@@ -269,7 +269,7 @@ grafana:
         key: password
   extraInitContainers:
     - name: grafana-retained-state
-      image: python@sha256:8c9a3bf2d6dea60d60a2ae2a07c2b2fb1e7d8daed64b146b6792c74ae0d62ac4
+      image: python@sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
       command:
         - python3
         - -I
@@ -303,7 +303,7 @@ grafana:
           cpu: 100m
           memory: 64Mi
     - name: postgres-enrollment-acceptance
-      image: python@sha256:8c9a3bf2d6dea60d60a2ae2a07c2b2fb1e7d8daed64b146b6792c74ae0d62ac4
+      image: python@sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
       command:
         - python3
         - -B

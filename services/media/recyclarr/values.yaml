@@ -4,20 +4,35 @@ controllers:
       main:
         image:
           repository: ghcr.io/recyclarr/recyclarr
-          tag: 8.8.1@sha256:3e9c41b9ec29bbf65fe846864058730d321a21f7695d8c0d9437b73e34d50ad9
-        env:
-          CRON_SCHEDULE: "@daily"
-          RECYCLARR_CREATE_CONFIG: "false"
+          tag: 9.0.0@sha256:4973d11b18b5ef09fb226f4161eecb16434ff7e6b43c56d50fceb52fb22c66c7
+        # v9 runs a server that syncs on its own schedule (default: daily at midnight,
+        # the same as the old CRON_SCHEDULE "@daily"). RECYCLARR_API_KEY comes from
+        # recyclarr-secret; the server does not start without it.
         envFrom:
           - secretRef:
               name: recyclarr-secret
+        # Health endpoints are on the management port 7983. The server opens no port
+        # until its first guide download finishes, so startup allows about 5 minutes.
         probes:
           liveness:
-            enabled: false
+            enabled: true
+            type: HTTP
+            path: /livez
+            port: 7983
           readiness:
-            enabled: false
+            enabled: true
+            type: HTTP
+            path: /readyz
+            port: 7983
           startup:
-            enabled: false
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /livez
+                port: 7983
+              periodSeconds: 10
+              failureThreshold: 30
 
 service:
   main:

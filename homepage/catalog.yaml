@@ -1213,6 +1213,13 @@ tiles:
       - type: lidarr
         url: http://lidarr.media:8686
         key: "{{HOMEPAGE_VAR_LIDARR_KEY}}"
+  # Homepage has no Recyclarr widget, so this is a plain tile; source derives the link and the status check
+  # from the ingress.
+  recyclarr:
+    name: Recyclarr
+    source: services/media/recyclarr
+    icon: recyclarr.png
+    description: TRaSH Guides sync for Sonarr and Radarr
   prowlarr:
     name: Prowlarr
     source: services/media/prowlarr
@@ -2816,6 +2823,7 @@ pages:
               - radarr
               - radarr-ru
               - lidarr
+              - recyclarr
           - name: Index
             items:
               - prowlarr

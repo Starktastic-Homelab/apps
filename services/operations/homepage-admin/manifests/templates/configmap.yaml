@@ -1909,6 +1909,14 @@ data:
             type: lidarr
             url: http://lidarr.media:8686
             key: '{{ "{{" }}HOMEPAGE_VAR_LIDARR_KEY{{ "}}" }}'
+      - Recyclarr:
+          id: recyclarr
+          icon: recyclarr.png
+          description: TRaSH Guides sync for Sonarr and Radarr
+          href: https://recyclarr.internal.starktastic.net
+          siteMonitor: http://recyclarr.media:7982
+          namespace: media
+          app: recyclarr
     - Index:
       - Prowlarr:
           id: prowlarr

@@ -4,13 +4,25 @@ controllers:
       main:
         image:
           repository: ghcr.io/recyclarr/recyclarr
-          tag: 9.0.0@sha256:4973d11b18b5ef09fb226f4161eecb16434ff7e6b43c56d50fceb52fb22c66c7
+          tag: 9.1.0@sha256:65ddc1e37d3c85c19ac2fc0aacffe02595c805264014754060c418c1bf431691
         # v9 runs a server that syncs on its own schedule (default: daily at midnight,
         # the same as the old CRON_SCHEDULE "@daily"). RECYCLARR_API_KEY comes from
         # recyclarr-secret; the server does not start without it.
         envFrom:
           - secretRef:
               name: recyclarr-secret
+        # 9.1 serves a web UI on the API port 7982. It sits behind the admin gate (ADR 0014) and signs in
+        # through OpenID Connect with the Authentik application recyclarr (UI-managed, client ID recyclarr);
+        # the client secret is RECYCLARR_AUTH_OIDC_CLIENT_SECRET in recyclarr-secret. The application's
+        # binding to authentik Admins decides who gets in, so no allowed subject or email is set here.
+        # OIDC is the only sign-in mode, so the sign-in page goes straight to Authentik. The server keeps
+        # sessions and UI-added instances in its database under /config, an emptyDir: a restart signs
+        # everyone out and drops instances added in the UI. Instances stay in recyclarr-config (git).
+        env:
+          RECYCLARR_AUTH_OIDC_ISSUER: "https://auth.starktastic.net/application/o/recyclarr/" # source: globals.yaml → global.domains.public
+          RECYCLARR_AUTH_OIDC_CLIENT_ID: "recyclarr"
+          RECYCLARR_AUTH_OIDC_REDIRECT_URL: "https://recyclarr.internal.starktastic.net/api/v1/auth/oidc/callback" # source: globals.yaml → global.domains.internal
+          RECYCLARR_AUTH_OIDC_AUTO_REDIRECT: "true"
         # Health endpoints are on the management port 7983. The server opens no port
         # until its first guide download finishes, so startup allows about 5 minutes.
         probes:
@@ -36,7 +48,10 @@ controllers:
 
 service:
   main:
-    enabled: false
+    controller: main
+    ports:
+      http:
+        port: 7982
 
 persistence:
   config:

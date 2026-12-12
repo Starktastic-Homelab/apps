@@ -2,3 +2,14 @@ name: recyclarr
 namespace: media
 deployPhase: services
 manifests: true
+
+ingress:
+  enabled: true
+  host: recyclarr
+  domainType: "internal"
+  port: 7982
+  serviceName: recyclarr
+  auth: true
+  authAdmin: true
+  rateLimit: true
+  probe: true

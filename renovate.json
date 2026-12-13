@@ -214,6 +214,11 @@
         "services/media/qbittorrent-ru/**"
       ],
       "automerge": false
+    },
+    {
+      "description": "FREEZE 2026-12-13: no auto-merge until the overnight pve memtest is done and every app is Healthy. Last rule, so it wins. Revert after.",
+      "matchPackageNames": ["*"],
+      "automerge": false
     }
   ],
   "customManagers": [

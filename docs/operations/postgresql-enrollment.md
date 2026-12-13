@@ -31,20 +31,59 @@ inside `infrastructure/controllers/databases/postgres/manifests/enrollment-confi
 Runtime scripts, Job template and ciphertext fingerprint are one matching bundle;
 rebuilds and hook retries do not generate or reseal passwords.
 
-Use the existing [preparation helper](../../scripts/postgres-enrollment/README.md)
-for each approved consumer, starting with the current config and encrypted
-aggregate. Preserve prior ciphertext and unrelated application Secret keys.
-Before enabling a consumer to use PostgreSQL, integrate the helper's generated
-gate into actual chart values and render its dedicated ServiceAccount, its acceptance
-init container (ordered with the app's other inits) and exact volume mounts before merging that activation.
-Enrollment-only preparation leaves these consumer fragments inactive.
-Runtime/gate/Job-template changes require regenerating the matching ConfigMap and
-Job from existing ciphertext. Do not patch only one input.
+New entries come from the [preparation helper](../../scripts/postgres-enrollment/README.md),
+starting with the current config and encrypted aggregate; see
+[Enroll an application](#enroll-an-application). Preserve prior ciphertext and
+unrelated application Secret keys. Runtime/gate/Job-template changes require
+regenerating the matching ConfigMap and Job from existing ciphertext. Do not patch
+only one input.
 
 Existing databases require a separate `adopt` review, complete privilege and
 application inventory, and their verified current credential. Adoption preserves
 their password, data and grants. Rotation, renaming, ownership transfer, SQL
 deletion, application converters and PostgreSQL's NFS-to-CSI move are separate.
+
+## Enroll an application
+
+Paths are relative to the repository root; keep `/private/...` outside it.
+Nocturne (`services/health/nocturne`, three entries in one app Secret) is a worked example.
+
+1. Extract the live declaration:
+
+   ```sh
+   python3 -c 'import sys, yaml; sys.stdout.write(yaml.safe_load(open(sys.argv[1]))["data"]["config.json"])' \
+     infrastructure/controllers/databases/postgres/manifests/enrollment-configmap.yaml \
+     > /private/enrollment/config.json
+   ```
+
+2. Run `prepare.py new` once per entry
+   ([arguments](../../scripts/postgres-enrollment/README.md#prepare-encrypted-inputs)), with
+   `--aggregate-secret infrastructure/controllers/databases/postgres/manifests/enrollment-secret.yaml`
+   (and `--app-sealed-secret` if the app Secret already exists). For each further entry,
+   chain the previous bundle: `--config <bundle>/config.json`,
+   `--aggregate-secret <bundle>/enrollment-secret.yaml` and, for the same app Secret,
+   `--app-sealed-secret <bundle>/application-secret.yaml`. Only the last bundle is published.
+3. Copy that bundle's `enrollment-configmap.yaml`, `enrollment-job.yaml` and
+   `enrollment-secret.yaml` over the files of the same name in
+   `infrastructure/controllers/databases/postgres/manifests/`, and its
+   `application-secret.yaml` into the app's `manifests/` (for example `postgres-secret.yaml`).
+   Run Prettier on them (`pre-commit run --files ...` or `npx prettier@3.10.2 --write ...`);
+   the diff then shows only what the bundle changed.
+4. Add the app's namespace to the list in
+   `infrastructure/base-configs/templates/postgres-completion-gate.yaml` if it isn't there.
+5. Copy `services/media/seerr/manifests/postgres-completion-gate.yaml` into the
+   app's `manifests/` and rename its ServiceAccount, RoleBindings and subject to
+   `<app>-postgres-completion` in the app's namespace. The app needs `manifests: true`.
+6. Wire the gate. An app-template app with controller `main` adds
+   `templates/postgres-consumer.yaml` to `commonValuesExtras` and sets
+   `controllers.main.serviceAccount.name`, `pod.automountServiceAccountToken: false`
+   and the `enrollment` init's `--id/--database/--role` args (plus `dependsOn` after
+   its other inits). Further identities in the same Pod get their own init and mounts
+   (nocturne's `enrollment-app`). Other charts copy the inline init and volumes from
+   crowdsec, pgadmin or grafana in kube-prometheus-stack.
+7. Run `python3 -m unittest discover -s scripts/postgres-enrollment/tests -v` and
+   render the app. After merge, the PostgreSQL Application needs a full sync (see
+   below); the app's fresh Pods wait at the gate until its hook succeeds.
 
 ## Acceptance and recovery
 

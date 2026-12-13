@@ -1,10 +1,10 @@
 # PostgreSQL application enrollment sources
 
-This directory is outside ApplicationSet discovery. Reviewed generated manifests
-in the PostgreSQL Application activate the retained synthetic canary described in
-the [operations guide](../../docs/operations/postgresql-enrollment.md). The eight
-existing application databases and their credentials remain unchanged. Bootstrap
-is a separately approved one-time operation and is never mounted in the Sync Job.
+This directory is outside ApplicationSet discovery. It holds the generator
+(`prepare.py`), the native runtime and Job template that the generator binds into
+the PostgreSQL Application's enrollment ConfigMap, and the gate tests. The
+step-by-step procedure is in the [operations guide](../../docs/operations/postgresql-enrollment.md#enroll-an-application).
+Bootstrap is a separately approved one-time operation and is never mounted in the Sync Job.
 
 ## Contracts
 
@@ -38,8 +38,7 @@ new PUBLIC schema privileges. The final ready marker and `LOGIN` commit together
 Native authentication needs committed LOGIN. A later authentication-child failure
 fails the Job but keeps completed ready/LOGIN; a retry never resets that credential.
 Writers must wait for Job/acceptance success, not simply LOGIN or the ready row.
-Schema/setup child failure keeps provisioning/NOLOGIN. This protocol still needs
-native writer-gate qualification before activation.
+Schema/setup child failure keeps provisioning/NOLOGIN.
 
 Interrupted provisioning resumes the recorded names/owner; missing recorded roles,
 unexpected LOGIN or wrong database ownership fail. Ready databases are never
@@ -81,42 +80,47 @@ empty, NUL/CR/LF or values over 4096 bytes are rejected before writes/publicatio
 Never place passwords in command arguments or shell tracing.
 
 The private bundle contains updated config, a ConfigMap, a generation-specific
-enrollment Job, two SealedSecrets and inactive consumer gate/init sources.
+enrollment Job and two SealedSecrets. Each run adds one entry; for several, pass the
+previous bundle's `config.json`, `enrollment-secret.yaml` and `application-secret.yaml`
+to the next run and publish only the last bundle. After Prettier, its files replace
+the published ones with a diff limited to what changed; `tests/test_completion_gate.py`
+checks that the published ConfigMap is a fresh render of its inputs.
 Only ciphertext and non-secret declarations are published. Plaintext flows through
 private subprocess stdin, with no plaintext temporary files. Both sealing operations
 finish before exclusive output creation; retries refuse an existing output/config
 binding. A successful preparation is one-time; a successful SQL retry is idempotent.
 Review bundle paths/metadata before any separately approved source integration.
 
-## Consumer completion gate (inactive)
+## Consumer completion gate
 
-`consumer-gate.yaml` supplies a dedicated ServiceAccount and two RoleBindings for
-this declaration. The script itself lives once, in
+The script lives once, in
 `infrastructure/base-configs/files/postgres-enrollment/completion_gate.py`;
 base-configs renders it as the `postgres-completion-gate` ConfigMap in every
-namespace listed in `templates/postgres-completion-gate.yaml`, so a consumer in a
-new namespace adds that namespace there. The enrollment ConfigMap keeps its own
-hash-bound copy; `tests/test_completion_gate.py` checks both. Integrate the shared
-`completion-reader-roles.yaml` once with the PostgreSQL Application. Each Role
-permits only GET of one named object: `argocd/applications/postgres` and
+namespace listed in `templates/postgres-completion-gate.yaml`. The enrollment
+ConfigMap keeps its own hash-bound copy; `tests/test_completion_gate.py` checks
+both and that every consumer namespace is listed. The PostgreSQL Application's
+`enrollment-completion-roles.yaml` holds the two reader Roles. Each permits only
+GET of one named object: `argocd/applications/postgres` and
 `databases/configmaps/postgres-enrollment-config`. Consumers cannot read Kubernetes
 Secrets through the API, list/watch objects, modify resources or use administrator
 credentials. Multi-namespace resources require reviewed Argo project permissions.
 
-`consumer-init.yaml` is a **PodSpec fragment**, not a deployable workload. Merge its
-ServiceAccount selection, acceptance init container and volumes into the app's
-actual Helm values; preserve other init containers/volumes and any existing
-ServiceAccount permissions needed by that app. Review the rendered Pod and
-bindings before activation. Do not mount `/gate-api` or its volume in the main app:
+Each consumer binds a ServiceAccount to `postgres-enrollment-completion-reader` in
+both `argocd` and `databases` (a gate manifest in its `manifests/`, usually
+`postgres-completion-gate.yaml`): its own, with `automountServiceAccountToken: false`,
+or, for crowdsec and grafana, the one the chart already uses. Most app-template
+consumers take the `enrollment` init container and both gate volumes from
+`templates/postgres-consumer.yaml`; prowlarr, excalidash, the pilot and the
+chart-native consumers (crowdsec, pgadmin, grafana) carry them inline. Do not mount `/gate-api` or its volume in the main app:
 the projected token is confined to the Python init. Consumers do not check their
 own database login; an app with a wrong credential fails on its own when it
 connects. The main app receives its ordinary app credentials through its existing
-configuration. The init runs as UID1001 without privilege escalation, writable
+configuration. The init runs as UID 1001 without privilege escalation, writable
 root filesystem or capabilities.
 
 Preparation fingerprints the declared config, native runtime, gate protocol/code,
 full Job template and a digest of aggregate **ciphertext**, never a password hash.
-The ConfigMap records the full generation; the Job name uses its first128bits.
+The ConfigMap records the full generation; the Job name uses its first 128 bits.
 Publish the ConfigMap, generated Job and encrypted aggregate as a matching bundle.
 Changing any of those inputs requires regenerating the ConfigMap/Job from the
 existing ciphertext without resealing or resetting credentials. The low-level
@@ -136,30 +140,26 @@ schema is added. Authentication-child failure after ready/LOGIN remains blocked
 because the Argo hook failed, even when login would already work.
 
 Missing metadata, RBAC denial, unavailable TLS/API access or stale acceptance keeps
-fresh Pods waiting. The init polls every5seconds for600seconds (plus bounded
-in-flight10second API requests), then fails so kubelet can retry. Existing running
+fresh Pods waiting. The init polls every 5 seconds for 600 seconds (plus bounded
+in-flight 10-second API requests), then fails so kubelet can retry. Existing running
 Pods continue. This is startup verification of an observed generation, not a
 continuous SQL reconciler or an atomic lock on future configuration changes.
 This source is regression-tested and the native consumer ordering, failed-child
 and fresh-metadata retained-disk rebuild checks passed in the
 [disposable qualification](../../docs/operations/postgresql-enrollment-qualification.md).
-Generated manifests, rather than this source directory, activate consumers.
 
 ## Native runtime
 
 Mount `/config/config.json`, the three non-bootstrap scripts under `/scripts`,
 admin key `/credentials/admin/postgres-password` and app keys under
 `/credentials/apps`. Supply only PGHOST/PGPORT/PGUSER=postgres/PGDATABASE=postgres
-as environment. The inactive `job.yaml` is the bounded, nonroot native client
-template; deploy the matching prepared `enrollment-job.yaml`, never the fixed-name
-template, when integrating the completion gate.
+as environment. `job.yaml` is the bounded, nonroot native client template; deploy
+the matching generated `enrollment-job.yaml`, never the fixed-name template.
 
 Local SQL qualification is distinct from the completed disposable Argo/Sealed
 Secrets and retained-disk rebuild qualification. Sync hooks do not run during selective sync. Keep
 failed Job evidence; retries require full PostgreSQL Application sync. Controller
 consumers sharing the PostgreSQL rollout group need explicit writer gating.
-Production activation, synthetic pilot, individual legacy adoption, Autobrr
-conversion and PostgreSQL CSI migration remain separately approved stages.
 
 See the [design](../../docs/superpowers/specs/2026-10-10-postgresql-enrollment-design.md)
 and [plan](../../docs/superpowers/plans/2026-10-10-postgresql-enrollment.md).

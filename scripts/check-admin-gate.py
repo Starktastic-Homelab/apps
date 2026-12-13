@@ -52,7 +52,7 @@ COOKIE_VAR = "AUTHENTIK_COOKIE_DOMAIN"
 GATED: set[str] = {ADMIN_HOST} | {
     f"{h}.{INTERNAL}" for h in (
         "pgadmin", "traefik", "falco", "grafana", "changedetection", "zigbee2mqtt",
-        "bazarr", "cineplete", "lidarr", "lingarr", "prowlarr",
+        "bazarr", "cineplete", "lidarr", "lingarr", "nightscout", "prowlarr",
         "qbit-manage", "qbit-manage-ru", "qbittorrent", "qbittorrent-ru", "radarr", "radarr-ru", "recyclarr", "sonarr", "sonarr-ru",
     )
 }

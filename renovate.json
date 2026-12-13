@@ -199,6 +199,12 @@
       "automerge": false
     },
     {
+      "description": "Merge Nightscout and its MongoDB by hand: Nightscout holds health data and the Dexcom Share sign-in, and a MongoDB update can raise the on-disk format of the retained volume nightscout-mongodb, which has no rollback.",
+      "matchDatasources": ["docker"],
+      "matchFileNames": ["services/health/nightscout/values.yaml"],
+      "automerge": false
+    },
+    {
       "description": "kube-prometheus-stack Prometheus and Alertmanager are owned by the kube-prometheus-stack custom manager below, which moves tag and sha together; helm-values would bump tag alone and keep the old digest running.",
       "matchManagers": ["helm-values"],
       "matchPackageNames": ["quay.io/prometheus/prometheus", "quay.io/prometheus/alertmanager"],

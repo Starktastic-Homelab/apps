@@ -1,0 +1,9 @@
+# Nightscout's namespace (ADR 0023). base-configs renders the retained claim nightscout-mongodb-iscsi and the guard
+# ConfigMap into it, and syncs on its own: without this the first sync would find no namespace and retry until
+# cluster-apps created it. Never pruned or deleted by Argo CD, since deleting it would delete the retained claim.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: health
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

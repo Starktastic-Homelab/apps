@@ -1,0 +1,17 @@
+name: nightscout
+namespace: health
+deployPhase: services
+manifests: true
+# One-flag retained guard (ADR 0017): MongoDB's data lives on the storage VM volume nightscout-mongodb.
+retained: nightscout-mongodb
+
+ingress:
+  enabled: true
+  host: nightscout
+  domainType: "internal"
+  port: 1337
+  serviceName: nightscout
+  auth: true
+  authAdmin: true
+  rateLimit: true
+  probe: true

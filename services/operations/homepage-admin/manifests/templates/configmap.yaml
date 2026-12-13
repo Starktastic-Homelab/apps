@@ -1042,6 +1042,8 @@ data:
         tab: Apps
       Home:
         tab: Apps
+      Glucose:
+        tab: Apps
       Ship:
         tab: Platform
       Edge:
@@ -2703,6 +2705,15 @@ data:
           siteMonitor: http://ha-mcp.home-automation:8086/healthz
           namespace: home-automation
           app: ha-mcp
+    - Glucose:
+      - Nightscout:
+          id: nightscout
+          icon: mdi-heart-pulse
+          description: Glucose readings from Dexcom Share
+          href: https://nightscout.internal.starktastic.net
+          siteMonitor: http://nightscout.health:1337
+          namespace: health
+          app: nightscout
     - Ship:
       - Argo CD:
           id: argo-cd

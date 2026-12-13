@@ -295,5 +295,13 @@
     "class": "retained",
     "origin": "migrated",
     "copied": "2026-12-04"
+  },
+  {
+    "id": "nightscout-mongodb",
+    "namespace": "health",
+    "claim": "nightscout-mongodb-iscsi",
+    "size": "2Gi",
+    "class": "retained",
+    "origin": "new"
   }
 ]

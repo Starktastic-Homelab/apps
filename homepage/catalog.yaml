@@ -1220,6 +1220,13 @@ tiles:
     source: services/media/recyclarr
     icon: recyclarr.png
     description: TRaSH Guides sync for Sonarr and Radarr
+  # Nightscout: CGM readings, health data, so admin page only (ADR 0018). Homepage's nightscout widget would need a
+  # read token; this stays a plain tile. source derives the link and the status check from the ingress.
+  nightscout:
+    name: Nightscout
+    source: services/health/nightscout
+    icon: mdi-heart-pulse
+    description: Glucose readings from Dexcom Share
   prowlarr:
     name: Prowlarr
     source: services/media/prowlarr
@@ -2881,6 +2888,9 @@ pages:
               - home-assistant
               - zigbee2mqtt
               - ha-mcp
+          - name: Glucose
+            items:
+              - nightscout
       - name: Platform
         groups:
           - name: Ship

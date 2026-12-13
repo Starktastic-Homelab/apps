@@ -1,0 +1,99 @@
+# Nightscout keeps CGM readings (and, later, pump treatments) for one person: health data. It is internal only,
+# behind the admin gate (ADR 0014), and Nightscout's own auth denies everything without the API secret.
+# MongoDB runs in the same pod, listening on 127.0.0.1 only, so no other pod can reach it and it needs no password.
+# Its data is on the storage VM volume nightscout-mongodb (retained: in app.yaml adds the marker guard).
+controllers:
+  main:
+    replicas: 1
+    pod:
+      automountServiceAccountToken: false
+      # Retained volumes are iSCSI LUNs; the node plugin runs on workers only.
+      nodeSelector:
+        node-role.kubernetes.io/worker: "true"
+    containers:
+      main:
+        image:
+          repository: nightscout/cgm-remote-monitor
+          tag: 15.0.9@sha256:28ec928271a293745724f934df2ed9f2cddaf66442de734c2780662171b611a2
+        env:
+          NODE_ENV: production
+          PORT: "1337"
+          MONGO_CONNECTION: mongodb://127.0.0.1:27017/nightscout
+          BASE_URL: "https://nightscout.internal.starktastic.net" # source: globals.yaml → global.domains.internal
+          # Traefik terminates TLS; the hop to the pod is plain HTTP.
+          INSECURE_USE_HTTP: "true"
+          # Nothing is readable without the API secret or a token, also from inside the cluster (no
+          # NetworkPolicies, ADR 0008). The secret is entered once per browser after the admin gate.
+          AUTH_DEFAULT_ROLES: denied
+          DISPLAY_UNITS: mg/dl
+          LANGUAGE: en
+          ENABLE: "connect careportal basal iob cob bwp cage sage iage bage pump profile boluscalc treatmentnotify dbsize"
+          # Nightscout Connect pulls CGM readings from Dexcom Share (outside-US server). The account name and
+          # password, and API_SECRET, come from nightscout-secret, sealed by Ben.
+          CONNECT_SOURCE: dexcomshare
+          CONNECT_SHARE_REGION: ous
+        envFrom:
+          - secretRef:
+              name: nightscout-secret
+        resources:
+          requests:
+            memory: 256Mi
+        # TCP probes: with AUTH_DEFAULT_ROLES=denied the HTTP API answers 401 to an anonymous probe.
+        probes:
+          liveness:
+            enabled: true
+            type: TCP
+            port: 1337
+          readiness:
+            enabled: true
+            type: TCP
+            port: 1337
+          startup:
+            enabled: true
+            type: TCP
+            port: 1337
+      mongodb:
+        image:
+          repository: mongo
+          tag: 8.0.40@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908
+        # The claim root holds the guard's identity marker, so the database lives in a subdirectory.
+        # bind_ip 127.0.0.1: only Nightscout, in this pod, can connect.
+        command:
+          - sh
+          - -ec
+        args:
+          - |
+            mkdir -p /data/nightscout/db
+            exec mongod --dbpath /data/nightscout/db --bind_ip 127.0.0.1 --port 27017 --wiredTigerCacheSizeGB 0.25
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 999
+          runAsGroup: 999
+          allowPrivilegeEscalation: false
+        resources:
+          requests:
+            memory: 384Mi
+        # Bound to 127.0.0.1, so a kubelet TCP probe cannot reach it; Nightscout's own probes cover the pod.
+        probes:
+          liveness:
+            enabled: false
+          readiness:
+            enabled: false
+          startup:
+            enabled: false
+
+service:
+  main:
+    controller: main
+    ports:
+      http:
+        port: 1337
+
+persistence:
+  retained:
+    advancedMounts:
+      main:
+        # Only MongoDB mounts the volume; Nightscout keeps no files. The guard's mount comes from the layer.
+        main: []
+        mongodb:
+          - path: /data/nightscout

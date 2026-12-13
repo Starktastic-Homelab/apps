@@ -312,6 +312,8 @@ controllers:
 
 service:
   main:
+    # Two Services would render as nocturne-main and nocturne-web; the web app's NOCTURNE_API_URL needs nocturne.
+    forceRename: nocturne
     controller: main
     ports:
       http:

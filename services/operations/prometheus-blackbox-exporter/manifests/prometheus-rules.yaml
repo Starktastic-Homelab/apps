@@ -29,7 +29,8 @@ spec:
               "External-tier probe to {{ $labels.instance }} has been failing for 5 minutes (possible internet/DNS
               outage)."
         - alert: BlackboxProbeCertExpiringSoon
-          expr: probe_ssl_earliest_cert_expiry{tier=~"external|infra"} - time() < 10 * 24 * 3600
+          # Own hosts only: an external-tier cert (1.1.1.1) is the provider's to renew, not ours.
+          expr: probe_ssl_earliest_cert_expiry{tier="infra"} - time() < 10 * 24 * 3600
           for: 1h
           labels:
             severity: warning

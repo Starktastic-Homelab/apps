@@ -124,6 +124,18 @@ entries:
       enabled: true
       negate: false
 
+  # recyclarr: OIDC sign-in for the Recyclarr 9.1 web UI (OIDC is its only sign-in mode). The application and its
+  # provider are UI-managed (client ID recyclarr, secret from the media/recyclarr-secret sealed secret).
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, recyclarr]]
+      group: !Find [authentik_core.group, [name, "authentik Admins"]]
+      order: 0
+    state: present
+    attrs:
+      enabled: true
+      negate: false
+
   - model: authentik_policies.policybinding
     identifiers:
       target: !Find [authentik_core.application, [slug, vaultwarden]]

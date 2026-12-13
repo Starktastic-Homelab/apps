@@ -3,7 +3,8 @@ name: Validate manifests and generate ArgoCD diff preview
 on:
   pull_request:
     branches: [main]
-    # labeled/unlabeled re-run the checks so the storage-removals-approved override takes effect.
+    # labeled/unlabeled re-run the checks so the storage-removals-approved and admin-gate-removal-approved
+    # overrides take effect.
     types: [opened, synchronize, reopened, labeled, unlabeled]
     # Both jobs are required checks; path filters leave docs-only PRs blocked.
 
@@ -82,7 +83,9 @@ jobs:
         run: python3 scripts/check-homepage-household.py
 
       - name: Check internal admin gate
-        run: python3 scripts/check-admin-gate.py
+        env:
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: python3 scripts/check-admin-gate.py --base origin/main --override-label admin-gate-removal-approved
 
       - name: Check Jellyfin compatibility
         run: python3 scripts/check-jellyfin-compat.py

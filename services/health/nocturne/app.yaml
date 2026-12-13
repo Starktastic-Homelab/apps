@@ -1,0 +1,19 @@
+name: nocturne
+namespace: health
+deployPhase: services
+manifests: true
+# PostgreSQL enrollment completion gate for the API's first gate init (the other two are in values.yaml).
+commonValuesExtras:
+  - templates/postgres-consumer.yaml
+
+ingress:
+  enabled: true
+  host: nocturne
+  domainType: "internal"
+  port: 5173
+  # The web app: it serves the site and forwards /api to the API Service (nocturne) inside the cluster.
+  serviceName: nocturne-web
+  auth: true
+  authAdmin: true
+  rateLimit: true
+  probe: true

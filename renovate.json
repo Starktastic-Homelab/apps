@@ -199,6 +199,12 @@
       "automerge": false
     },
     {
+      "description": "Merge Nocturne by hand: it holds health data, it is pre-1.0 with frequent releases, and its database migrations only go forward (since 0.3.1), so a bad update means restoring the database from the nightly pg_dumpall. Read the release notes first.",
+      "matchDatasources": ["docker"],
+      "matchFileNames": ["services/health/nocturne/values.yaml"],
+      "automerge": false
+    },
+    {
       "description": "kube-prometheus-stack Prometheus and Alertmanager are owned by the kube-prometheus-stack custom manager below, which moves tag and sha together; helm-values would bump tag alone and keep the old digest running.",
       "matchManagers": ["helm-values"],
       "matchPackageNames": ["quay.io/prometheus/prometheus", "quay.io/prometheus/alertmanager"],

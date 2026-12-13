@@ -27,7 +27,8 @@ controllers:
           AUTH_DEFAULT_ROLES: denied
           DISPLAY_UNITS: mg/dl
           LANGUAGE: en
-          ENABLE: "connect careportal basal iob cob bwp cage sage iage bage pump profile boluscalc treatmentnotify dbsize"
+          ENABLE:
+            "connect careportal basal iob cob bwp cage sage iage bage pump profile boluscalc treatmentnotify dbsize"
           # Nightscout Connect pulls CGM readings from Dexcom Share (outside-US server). The account name and
           # password, and API_SECRET, come from nightscout-secret, sealed by Ben.
           CONNECT_SOURCE: dexcomshare

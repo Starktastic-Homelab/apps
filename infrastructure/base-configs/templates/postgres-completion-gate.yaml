@@ -1,5 +1,5 @@
 {{- /* One PostgreSQL enrollment completion gate per consumer namespace; consumers mount it at /gate. */}}
-{{- range list "crowdsec" "databases" "media" "monitoring" "operations" }}
+{{- range list "crowdsec" "databases" "health" "media" "monitoring" "operations" }}
 ---
 apiVersion: v1
 kind: ConfigMap

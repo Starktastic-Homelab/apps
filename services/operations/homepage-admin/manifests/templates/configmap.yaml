@@ -1042,6 +1042,8 @@ data:
         tab: Apps
       Home:
         tab: Apps
+      Glucose:
+        tab: Apps
       Ship:
         tab: Platform
       Edge:
@@ -2703,6 +2705,15 @@ data:
           siteMonitor: http://ha-mcp.home-automation:8086/healthz
           namespace: home-automation
           app: ha-mcp
+    - Glucose:
+      - Nocturne:
+          id: nocturne
+          icon: mdi-heart-pulse
+          description: Glucose and pump data (Dexcom, Tandem)
+          href: https://nocturne.internal.starktastic.net
+          siteMonitor: http://nocturne-web.health:5173
+          namespace: health
+          app: nocturne
     - Ship:
       - Argo CD:
           id: argo-cd

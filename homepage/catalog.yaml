@@ -1220,6 +1220,13 @@ tiles:
     source: services/media/recyclarr
     icon: recyclarr.png
     description: TRaSH Guides sync for Sonarr and Radarr
+  # Nocturne: CGM readings, health data, so admin page only (ADR 0018). Homepage has no Nocturne widget, so
+  # this is a plain tile. source derives the link and the status check from the ingress.
+  nocturne:
+    name: Nocturne
+    source: services/health/nocturne
+    icon: mdi-heart-pulse
+    description: Glucose and pump data (Dexcom, Tandem)
   prowlarr:
     name: Prowlarr
     source: services/media/prowlarr
@@ -2881,6 +2888,9 @@ pages:
               - home-assistant
               - zigbee2mqtt
               - ha-mcp
+          - name: Glucose
+            items:
+              - nocturne
       - name: Platform
         groups:
           - name: Ship

@@ -1,0 +1,8 @@
+# Nocturne's namespace (ADR 0023). base-configs renders the postgres-completion-gate ConfigMap into it and syncs on its
+# own, so the namespace has to exist before cluster-apps creates it. Never pruned or deleted by Argo CD.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: health
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

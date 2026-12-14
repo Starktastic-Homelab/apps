@@ -275,6 +275,9 @@ def removal_problems(base_docs: list[dict], docs: list[dict]) -> list[str]:
 
 # --- self-check fixtures -----------------------------------------------------------------------------------------
 
+# A made-up gated app; the real gated hosts come only from the render.
+SAMPLE = f"sample.{INTERNAL}"
+
 
 def _mw(name: str, address: str, ns: str = GATE_NS, **extra) -> dict:
     return {"kind": "Middleware", "metadata": {"name": name, "namespace": ns},
@@ -420,14 +423,14 @@ def _bad_cases() -> dict[str, tuple[list[dict], str]]:
         "14 admin pod on hostNetwork": (_replace(valid, "Deployment", ADMIN_APP, _admin_pod(host_network=True)),
                                         "rule 14"),
         "10 gated host with a second, ungated route": (valid + [
-            _route("radarr", f"Host(`radarr.{INTERNAL}`)", [gate_ref]),
-            _route("radarr-open", f"Host(`radarr.{INTERNAL}`)")], "rule 10"),
+            _route("sample", f"Host(`{SAMPLE}`)", [gate_ref]),
+            _route("sample-open", f"Host(`{SAMPLE}`)")], "rule 10"),
         "15 .internal host through authentik-middleware": (valid + [_route(
-            "radarr", f"Host(`radarr.{INTERNAL}`)", [{"name": "authentik-middleware", "namespace": GATE_NS}])],
+            "sample", f"Host(`{SAMPLE}`)", [{"name": "authentik-middleware", "namespace": GATE_NS}])],
             "rule 15"),
         "15 .internal host through a gate-outpost copy": (valid + [_mw(
             "ping", f"http://{GATE_OUTPOST}.{GATE_NS}:9000/ping"), _route(
-            "radarr", f"Host(`radarr.{INTERNAL}`)", [{"name": "ping", "namespace": GATE_NS}])], "rule 15"),
+            "sample", f"Host(`{SAMPLE}`)", [{"name": "ping", "namespace": GATE_NS}])], "rule 15"),
         "15 host-less route through authentik-middleware": (valid + [_route(
             "any", "PathPrefix(`/`)", [{"name": "authentik-middleware", "namespace": GATE_NS}])], "rule 15"),
         "Ingress kind": (valid + [{"kind": "Ingress", "metadata": {"name": "i", "namespace": "x"}}], "Ingress"),
@@ -438,7 +441,7 @@ def self_check() -> None:
     found = problems(_valid())
     assert found == [], f"self-check: valid set failed: {found}"
     gate_ref = {"name": GATE_MW, "namespace": GATE_NS}
-    found = problems(_valid() + [_route("radarr", f"Host(`radarr.{INTERNAL}`)", [gate_ref])])
+    found = problems(_valid() + [_route("sample", f"Host(`{SAMPLE}`)", [gate_ref])])
     assert found == [], f"self-check: a second gated app failed: {found}"
     for name, (docs, expected) in _bad_cases().items():
         found = problems(docs)
@@ -447,10 +450,10 @@ def self_check() -> None:
         "authentik-internal-gate-route", f"Host(`{AUTH_HOST}`)", ns=GATE_NS, service=GATE_OUTPOST))
     two_rules[[d["metadata"]["name"] for d in two_rules].index("authentik-internal-gate-route")]["spec"]["routes"] *= 2
     assert not [p for p in problems(two_rules) if "rule 9" in p], "self-check: one route counted twice"
-    radarr = _route("radarr", f"Host(`radarr.{INTERNAL}`)", [gate_ref])
-    removed = removal_problems(_valid() + [radarr], _valid())
-    assert removed == [f"rule 16: radarr.{INTERNAL} is gated on the base, not here"], f"self-check: rule 16: {removed}"
-    assert removal_problems(_valid(), _valid() + [radarr]) == [], "self-check: a newly gated host failed rule 16"
+    sample = _route("sample", f"Host(`{SAMPLE}`)", [gate_ref])
+    removed = removal_problems(_valid() + [sample], _valid())
+    assert removed == [f"rule 16: {SAMPLE} is gated on the base, not here"], f"self-check: rule 16: {removed}"
+    assert removal_problems(_valid(), _valid() + [sample]) == [], "self-check: a newly gated host failed rule 16"
     assert _docs("kind: X\nmetadata: {namespace: x}\n", "k", override=True)[0]["metadata"]["namespace"] == "k"
     assert _docs("kind: X\nmetadata: {namespace: x}\n", "k")[0]["metadata"]["namespace"] == "x"
     assert values_problems({"global": {"env": [{"name": "X", "value": "1"}]}}) == []

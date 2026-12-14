@@ -16,5 +16,7 @@ ingress:
   serviceName: nocturne-web
   auth: true
   authAdmin: true
-  rateLimit: true
+  # Off: one uncached dashboard load makes about 300-370 requests in a second, past rate-limit-strong's burst of 250.
+  # The 429s broke the page (2026-12-14). manifests/ingressroute-api.yaml keeps the limiter on the OIDC and OAuth paths.
+  rateLimit: false
   probe: true

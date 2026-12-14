@@ -67,41 +67,13 @@ controllers:
           - prowlarr_main
           - --role
           - prowlarr_main
-        dependsOn: retained-state
-      enrollment-log:
-        command:
-          - python3
-          - -B
-          - /gate/completion_gate.py
-        args:
           - --id
           - prowlarr-log
           - --database
           - prowlarr_log
           - --role
           - prowlarr_log
-        securityContext:
-          runAsNonRoot: true
-          runAsUser: 1001
-          runAsGroup: 1001
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-              - ALL
-          seccompProfile:
-            type: RuntimeDefault
-        resources:
-          requests:
-            cpu: 25m
-            memory: 32Mi
-          limits:
-            cpu: 100m
-            memory: 64Mi
-        image:
-          repository: python
-          digest: sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
-        dependsOn: enrollment
+        dependsOn: retained-state
 service:
   main:
     ports:
@@ -110,19 +82,6 @@ service:
 persistence:
   media:
     enabled: false
-  # templates/postgres-consumer.yaml mounts both gate volumes for `enrollment`.
-  pg-completion-script:
-    advancedMounts:
-      main:
-        enrollment-log:
-          - path: /gate
-            readOnly: true
-  pg-completion-api:
-    advancedMounts:
-      main:
-        enrollment-log:
-          - path: /gate-api
-            readOnly: true
   config:
     enabled: false
   prowlarr-config:

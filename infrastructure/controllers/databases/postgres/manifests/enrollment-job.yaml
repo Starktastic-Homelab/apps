@@ -5,7 +5,7 @@ metadata:
     argocd.argoproj.io/hook: Sync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
     argocd.argoproj.io/sync-wave: "1"
-  name: postgres-enrollment-4fc47e13d2fa4f670b611d098a71c65a
+  name: postgres-enrollment-cb450074af34aaff2da1b9ed65ef95a0
   namespace: databases
 spec:
   activeDeadlineSeconds: 600

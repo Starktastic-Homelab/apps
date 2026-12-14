@@ -14,7 +14,8 @@ the gate:
   7. a middleware reference that names a Middleware absent from the render
   8. AUTHENTIK_COOKIE_DOMAIN in authentik's values or any rendered workload env
   9. more than one route for the gate host
- 10. a gated host without exactly one route, on websec-int only, through the gate middleware, with .internal hosts
+ 10. a gated host with no route, or a route not on websec-int only, through the gate middleware, with .internal hosts;
+     the admin host with more than one route (an app may split paths across gated routes)
  11. other than one route to the admin page's Service (operations/homepage-admin)
  12. the admin page's HOMEPAGE_ALLOWED_HOSTS other than exactly the admin host
  13. the admin page's NetworkPolicy missing, or its podSelector not matching the rendered pod labels
@@ -204,8 +205,10 @@ def problems(docs: list[dict]) -> list[str]:
                             if isinstance(r, dict)}
                     served.append(spec.get("entryPoints") == GATE_EP and (GATE_NS, GATE_MW) in refs and bool(hosts)
                                   and all(h.endswith("." + INTERNAL) for h in hosts))
-        if served != [True]:
-            found.append(f"rule 10: {host} needs exactly 1 route, on {GATE_EP} through {GATE_MW} with .internal "
+        # Only the admin host is held to one route: an app may split paths across gated routes (Nocturne's API).
+        if not served or not all(served) or (host == ADMIN_HOST and len(served) != 1):
+            want = "exactly 1 route" if host == ADMIN_HOST else "1 or more routes, each"
+            found.append(f"rule 10: {host} needs {want} on {GATE_EP} through {GATE_MW} with .internal "
                          f"hosts only; got {len(served)}, {served.count(False)} not")
     backends = 0
     for route in routes:
@@ -425,6 +428,9 @@ def _bad_cases() -> dict[str, tuple[list[dict], str]]:
         "10 gated host with a second, ungated route": (valid + [
             _route("sample", f"Host(`{SAMPLE}`)", [gate_ref]),
             _route("sample-open", f"Host(`{SAMPLE}`)")], "rule 10"),
+        "10 gated host's second route on websecure": (valid + [
+            _route("sample", f"Host(`{SAMPLE}`)", [gate_ref]),
+            _route("sample-api", f"Host(`{SAMPLE}`) && PathPrefix(`/api/`)", [gate_ref], ["websecure"])], "rule 10"),
         "15 .internal host through authentik-middleware": (valid + [_route(
             "sample", f"Host(`{SAMPLE}`)", [{"name": "authentik-middleware", "namespace": GATE_NS}])],
             "rule 15"),
@@ -443,6 +449,9 @@ def self_check() -> None:
     gate_ref = {"name": GATE_MW, "namespace": GATE_NS}
     found = problems(_valid() + [_route("sample", f"Host(`{SAMPLE}`)", [gate_ref])])
     assert found == [], f"self-check: a second gated app failed: {found}"
+    found = problems(_valid() + [_route("sample", f"Host(`{SAMPLE}`)", [gate_ref]), _route(
+        "sample-api", f"Host(`{SAMPLE}`) && PathPrefix(`/api/`)", [gate_ref])])
+    assert found == [], f"self-check: an app split across two gated routes failed: {found}"
     for name, (docs, expected) in _bad_cases().items():
         found = problems(docs)
         assert any(expected in p for p in found), f"self-check: case {name!r} gave {found}"

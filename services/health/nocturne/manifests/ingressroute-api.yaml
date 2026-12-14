@@ -1,0 +1,30 @@
+# The paths Nocturne's own gateway sends straight to the API (upstream docs/diagrams/published-routing.mmd). The web
+# app's /api proxy forwards only its session cookies, so the OIDC state cookies never reached the API through it and
+# linking Authentik failed. Same host, entrypoint and middlewares as the ingress-chart route; Traefik ranks the longer
+# rule first. Left out: /api/v4/dev-only, /scalar, /openapi and /pebble (development, API docs, Pebble watches).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: nocturne-api
+  namespace: health
+spec:
+  entryPoints:
+    - websec-int
+  routes:
+    # source: globals.yaml → global.domains.internal
+    - match: >-
+        Host(`nocturne.internal.starktastic.net`) && (PathPrefix(`/api/auth/oidc/`) || PathPrefix(`/api/oauth/`) ||
+        PathPrefix(`/api/auth/platform-access`) || PathPrefix(`/.well-known/`))
+      kind: Rule
+      services:
+        - name: nocturne
+          port: 8080
+      middlewares:
+        - name: rate-limit-strong
+          namespace: traefik-system
+        - name: authentik-internal-gate
+          namespace: authentik
+  tls:
+    store:
+      name: default
+      namespace: traefik-system

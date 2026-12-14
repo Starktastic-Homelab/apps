@@ -11,7 +11,8 @@ ingress:
   host: nocturne
   domainType: "internal"
   port: 5173
-  # The web app: it serves the site and forwards /api to the API Service (nocturne) inside the cluster.
+  # The web app: it serves the site and forwards /api to the API Service (nocturne) inside the cluster, except the
+  # OIDC and OAuth paths, which manifests/ingressroute-api.yaml sends to the API directly.
   serviceName: nocturne-web
   auth: true
   authAdmin: true

@@ -66,7 +66,9 @@ Add a second, Git-deployed Authentik proxy outpost that admits only `authentik A
     - the middleware target, and that no forwardAuth address carries `?app=`;
     - 1 replica, with an image tag equal to the chart's;
     - that every gated route is on `websec-int` only, with `.internal` hosts only. The gated hosts come from the
-      render (the admin host plus every host on the gate middleware), so a new `authAdmin` app needs no script edit;
+      render (the admin host plus every host on the gate middleware), so a new `authAdmin` app needs no script edit.
+      The admin host has exactly one route; an app's host may have several, each through the gate (Nocturne sends
+      its OIDC paths straight to its API on a second route);
     - that no `.internal` host goes through any other forwardAuth middleware (a copy of the gate included);
     - that every host gated on `main` is still gated (it renders `origin/main` too). A PR that takes a host out of the
       gate, for any reason, needs the `admin-gate-removal-approved` label;

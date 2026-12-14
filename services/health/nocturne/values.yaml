@@ -51,9 +51,11 @@ controllers:
             value: Host=postgres-postgresql.databases;Port=5432;Database=nocturne;Username=nocturne_migrator;Password=$(DB_MIGRATOR_PASSWORD);SslMode=Prefer
             dependsOn: DB_MIGRATOR_PASSWORD
           # Sign-in through Authentik (ADR 0023), on top of passkeys: the application nocturne and its provider are
-          # UI-managed (client ID nocturne, secret oidc-client-secret in nocturne-secret, redirect URI
-          # https://nocturne.internal.starktastic.net/api/auth/oidc/callback). The application's binding to authentik
-          # Admins decides who gets in. A configured provider hides Nocturne's own identity-provider admin page.
+          # UI-managed (client ID nocturne, secret oidc-client-secret in nocturne-secret). The provider needs all three
+          # Strict redirect URIs Nocturne sends, under https://nocturne.internal.starktastic.net (upstream docs list
+          # only the first): /api/auth/oidc/callback (sign-in), /api/auth/oidc/link/callback (linking and recovery),
+          # /api/v4/setup/oidc/callback (first-run setup). The application's binding to authentik Admins decides who
+          # gets in. A configured provider hides Nocturne's own identity-provider admin page.
           # Nocturne keys linked accounts to the issuer URL, so changing the slug unlinks every account.
           Oidc__Providers__0__Name: Authentik
           Oidc__Providers__0__IssuerUrl: https://auth.starktastic.net/application/o/nocturne/ # source: globals.yaml → global.domains.public

@@ -67,7 +67,7 @@ def accepted(configmap: dict, application: dict, identity: dict) -> bool:
         return False
 
 
-def check_once(get, identity: dict) -> bool:
+def check_once(get, identities: list) -> bool:
     try:
         before = get(CONFIG_PATH)
         application = get(APPLICATION_PATH)
@@ -76,7 +76,8 @@ def check_once(get, identity: dict) -> bool:
         for key in ('uid', 'resourceVersion'):
             if not before['metadata'][key] or before['metadata'][key] != after['metadata'][key]:
                 return False
-        return before['data'] == after['data'] and accepted(after, application, identity)
+        return (bool(identities) and before['data'] == after['data']
+                and all(accepted(after, application, identity) for identity in identities))
     except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError):
         return False
 
@@ -111,13 +112,17 @@ class APIReader:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('id', 'database', 'role'):
-        parser.add_argument('--' + key, required=True)
+        # Repeat the three together, once per enrollment the Pod needs.
+        parser.add_argument('--' + key, required=True, action='append')
     args = parser.parse_args()
+    if not len(args.id) == len(args.database) == len(args.role):
+        parser.error('--id, --database and --role must repeat together')
+    identities = [{'id': i, 'database': d, 'role': r} for i, d, r in zip(args.id, args.database, args.role)]
     deadline = time.monotonic() + 600
     print('Waiting for current PostgreSQL enrollment acceptance', flush=True)
     while time.monotonic() < deadline:
         try:
-            if check_once(APIReader().get, vars(args)):
+            if check_once(APIReader().get, identities):
                 print('Current PostgreSQL enrollment accepted', flush=True)
                 return 0
         except (OSError, HTTPException, ValueError):

@@ -132,7 +132,8 @@ Secret-only updates outside this matching-bundle contract are unsupported. Retai
 removed entries' ciphertext and SQL objects under the existing retention contract.
 
 The Python init brackets the Application read with two ConfigMap reads and rejects
-changes in UID, resourceVersion or data. It requires the declared ID/database/role,
+changes in UID, resourceVersion or data. It requires every ID/database/role triple
+the Pod passes (`--id/--database/--role`, repeated together, one or more) to be declared,
 a verified generation, no active operation, Healthy/Synced status and a Succeeded
 full sync containing that exact successful Sync Job hook. An unrelated Git commit
 with unchanged enrollment inputs keeps that acceptance valid; Argo need not rerun

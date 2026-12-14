@@ -76,8 +76,8 @@ Nocturne (`services/health/nocturne`, three entries in one app Secret) is a work
 5. Wire the gate. An app-template app with controller `main` adds
    `templates/postgres-consumer.yaml` to `commonValuesExtras`, which sets the ServiceAccount,
    turns the Pod's token off and adds the `enrollment` init. The app gives that init its
-   `--id/--database/--role` args (plus `dependsOn` after its other inits). Further identities
-   in the same Pod get their own init and mounts (prowlarr's `enrollment-log`). Other charts
+   `--id/--database/--role` args (plus `dependsOn` after its other inits), repeating the three
+   for each further enrollment the Pod needs (prowlarr, nocturne). Other charts
    copy the inline init and volumes from pgadmin and run as `postgres-completion`, or, to
    keep the chart's own ServiceAccount, add it to `$chartAccounts` (crowdsec, grafana).
 6. Run `python3 -m unittest discover -s scripts/postgres-enrollment/tests -v` and

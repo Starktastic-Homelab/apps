@@ -102,7 +102,7 @@ controllers:
       nodeSelector:
         node-role.kubernetes.io/worker: "true"
     initContainers:
-      # Completion gates (templates/postgres-consumer.yaml supplies the first one's command, image and mounts).
+      # Completion gate for all three roles (templates/postgres-consumer.yaml supplies its command, image and mounts).
       enrollment:
         args:
           - --id
@@ -111,56 +111,18 @@ controllers:
           - nocturne
           - --role
           - nocturne_migrator
-      enrollment-app:
-        command:
-          - python3
-          - -B
-          - /gate/completion_gate.py
-        args:
           - --id
           - nocturne-app
           - --database
           - nocturne_app
           - --role
           - nocturne_app
-        securityContext: &gate-security
-          runAsNonRoot: true
-          runAsUser: 1001
-          runAsGroup: 1001
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-              - ALL
-          seccompProfile:
-            type: RuntimeDefault
-        resources: &gate-resources
-          requests:
-            cpu: 25m
-            memory: 32Mi
-          limits:
-            cpu: 100m
-            memory: 64Mi
-        image: &gate-image
-          repository: python
-          digest: sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
-        dependsOn: enrollment
-      enrollment-web:
-        command:
-          - python3
-          - -B
-          - /gate/completion_gate.py
-        args:
           - --id
           - nocturne-web
           - --database
           - nocturne_web
           - --role
           - nocturne_web
-        securityContext: *gate-security
-        resources: *gate-resources
-        image: *gate-image
-        dependsOn: enrollment-app
       # Idempotent, as the owner nocturne_migrator: lets nocturne_app and nocturne_web into the database nocturne.
       # Upstream docs/postgres/bootstrap-roles.sql minus the role creation and ownership (enrollment) and its ON ALL
       # TABLES/SEQUENCES grants: nocturne_web owns its chat-state tables in public, so those fail when run as the owner,
@@ -205,8 +167,14 @@ controllers:
               - ALL
           seccompProfile:
             type: RuntimeDefault
-        resources: *gate-resources
-        dependsOn: enrollment-web
+        resources: &init-resources
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        dependsOn: enrollment
 
   web:
     containers:
@@ -306,7 +274,7 @@ controllers:
                 name: nocturne-postgres-secret
                 key: web-password
         securityContext: *pg-client-security
-        resources: *gate-resources
+        resources: *init-resources
 
 service:
   main:
@@ -325,21 +293,3 @@ service:
 persistence:
   config:
     enabled: false
-  pg-completion-script:
-    advancedMounts:
-      main:
-        enrollment-app:
-          - path: /gate
-            readOnly: true
-        enrollment-web:
-          - path: /gate
-            readOnly: true
-  pg-completion-api:
-    advancedMounts:
-      main:
-        enrollment-app:
-          - path: /gate-api
-            readOnly: true
-        enrollment-web:
-          - path: /gate-api
-            readOnly: true

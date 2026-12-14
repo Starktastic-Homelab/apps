@@ -102,6 +102,18 @@ entries:
       enabled: true
       negate: false
 
+  # nocturne: optional OIDC sign-in next to Nocturne's passkeys (ADR 0023). The application and its provider are
+  # UI-managed (client ID nocturne, secret from the health/nocturne-secret sealed secret, key oidc-client-secret).
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, nocturne]]
+      group: !Find [authentik_core.group, [name, "authentik Admins"]]
+      order: 0
+    state: present
+    attrs:
+      enabled: true
+      negate: false
+
   - model: authentik_policies.policybinding
     identifiers:
       target: !Find [authentik_core.application, [slug, paperless-ngx]]

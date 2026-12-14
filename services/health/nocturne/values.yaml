@@ -162,7 +162,9 @@ controllers:
         image: *gate-image
         dependsOn: enrollment-app
       # Idempotent, as the owner nocturne_migrator: lets nocturne_app and nocturne_web into the database nocturne.
-      # Same grants as upstream docs/postgres/bootstrap-roles.sql, minus the role creation and ownership (enrollment).
+      # Upstream docs/postgres/bootstrap-roles.sql minus the role creation and ownership (enrollment) and its ON ALL
+      # TABLES/SEQUENCES grants: nocturne_web owns its chat-state tables in public, so those fail when run as the owner,
+      # and the default privileges, set before the first migration, already cover every nocturne_migrator table.
       grants:
         # The qualified enrollment client, in the same repository/tag/digest form as the other pins (renovate.json).
         image: &pg-client
@@ -180,8 +182,7 @@ controllers:
             nocturne_app; GRANT USAGE, CREATE ON SCHEMA public TO nocturne_web; ALTER DEFAULT PRIVILEGES FOR ROLE
             nocturne_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO nocturne_app; ALTER
             DEFAULT PRIVILEGES FOR ROLE nocturne_migrator IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO
-            nocturne_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO nocturne_app; GRANT
-            USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO nocturne_app;
+            nocturne_app;
         env:
           PGHOST: postgres-postgresql.databases
           PGPORT: "5432"

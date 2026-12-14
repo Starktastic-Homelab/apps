@@ -50,6 +50,19 @@ controllers:
           ConnectionStrings__nocturne-postgres-migrator:
             value: Host=postgres-postgresql.databases;Port=5432;Database=nocturne;Username=nocturne_migrator;Password=$(DB_MIGRATOR_PASSWORD);SslMode=Prefer
             dependsOn: DB_MIGRATOR_PASSWORD
+          # Sign-in through Authentik (ADR 0023), on top of passkeys: the application nocturne and its provider are
+          # UI-managed (client ID nocturne, secret oidc-client-secret in nocturne-secret, redirect URI
+          # https://nocturne.internal.starktastic.net/api/auth/oidc/callback). The application's binding to authentik
+          # Admins decides who gets in. A configured provider hides Nocturne's own identity-provider admin page.
+          # Nocturne keys linked accounts to the issuer URL, so changing the slug unlinks every account.
+          Oidc__Providers__0__Name: Authentik
+          Oidc__Providers__0__IssuerUrl: https://auth.starktastic.net/application/o/nocturne/ # source: globals.yaml → global.domains.public
+          Oidc__Providers__0__ClientId: nocturne
+          Oidc__Providers__0__ClientSecret:
+            valueFrom:
+              secretKeyRef:
+                name: nocturne-secret
+                key: oidc-client-secret
         securityContext:
           runAsNonRoot: true
           # The .NET SDK-built image's non-root app user.

@@ -65,7 +65,11 @@ Add a second, Git-deployed Authentik proxy outpost that admits only `authentik A
   - `scripts/check-admin-gate.py` runs in the required Validate job and renders like ArgoCD. It asserts:
     - the middleware target, and that no forwardAuth address carries `?app=`;
     - 1 replica, with an image tag equal to the chart's;
-    - that every gated route is on `websec-int` only, with `.internal` hosts only;
+    - that every gated route is on `websec-int` only, with `.internal` hosts only. The gated hosts come from the
+      render (the admin host plus every host on the gate middleware), so a new `authAdmin` app needs no script edit;
+    - that no `.internal` host goes through any other forwardAuth middleware (a copy of the gate included);
+    - that every host gated on `main` is still gated (it renders `origin/main` too). A PR that takes a host out of the
+      gate, for any reason, needs the `admin-gate-removal-approved` label;
     - the single homepage-admin route and its exact allowed host;
     - that `AUTHENTIK_COOKIE_DOMAIN` is absent;
     - that every referenced middleware exists.

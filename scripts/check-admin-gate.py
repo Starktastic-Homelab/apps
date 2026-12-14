@@ -19,7 +19,13 @@ the gate:
  12. the admin page's HOMEPAGE_ALLOWED_HOSTS other than exactly the admin host
  13. the admin page's NetworkPolicy missing, or its podSelector not matching the rendered pod labels
  14. a non-ClusterIP Service selecting the admin page's pod, or the pod on hostNetwork
+ 15. a .internal host (or a route with no Host) through any forwardAuth middleware but the gate itself
+ 16. with --base: a host gated on the base ref that isn't gated here, unless the PR carries --override-label
 
+The gated hosts of rule 10 come from the render: the admin host plus every host routed through the gate middleware,
+so a new authAdmin app needs no edit here. Rule 16 renders the base too, so a host can leave the gate (no auth, other
+forwardAuth, moved off .internal, app deleted) only with the label; rule 15 still catches the forwardAuth case locally.
+--base compares with that ref's tip: run from a branch behind main, hosts gated on main since show up as rule 16.
 Missing entryPoints count as every entrypoint, and any kind: Ingress fails, since its middlewares hide in
 annotations. Rules 1, 3, 4 and 9-13 are mandatory: a render without the gate middleware, outpost, route or admin page
 objects fails.
@@ -29,11 +35,13 @@ only: the render holds SealedSecrets.
 
 from __future__ import annotations
 
+import argparse
 import glob
 import os
 import re
 import subprocess
 import sys
+import tempfile
 from urllib.parse import parse_qs, urlsplit
 
 import yaml
@@ -49,13 +57,6 @@ ADMIN_HOST = "admin.internal.starktastic.net"
 INTERNAL = "internal.starktastic.net"
 GATE_EP = ["websec-int"]
 COOKIE_VAR = "AUTHENTIK_COOKIE_DOMAIN"
-GATED: set[str] = {ADMIN_HOST} | {
-    f"{h}.{INTERNAL}" for h in (
-        "pgadmin", "traefik", "falco", "grafana", "changedetection", "zigbee2mqtt",
-        "bazarr", "cineplete", "lidarr", "lingarr", "nocturne", "prowlarr",
-        "qbit-manage", "qbit-manage-ru", "qbittorrent", "qbittorrent-ru", "radarr", "radarr-ru", "recyclarr", "sonarr", "sonarr-ru",
-    )
-}
 ADMIN_NS, ADMIN_APP = "operations", "homepage-admin"
 ADMIN_NETPOL = "homepage-admin-ingress"
 ALLOWED_VAR = "HOMEPAGE_ALLOWED_HOSTS"
@@ -110,11 +111,11 @@ def _walk(node):
             yield from _walk(item)
 
 
-def problems(docs: list[dict], gated: set[str]) -> list[str]:
-    # gated: the hosts rule 10 checks.
+def problems(docs: list[dict]) -> list[str]:
     found = []
     by_id = {}
     middlewares = set()
+    forward_auth = set()
     gate_like = {(GATE_NS, GATE_MW)}  # also any copy that targets the gate outpost
     routes = []
     for doc in docs:
@@ -126,6 +127,8 @@ def problems(docs: list[dict], gated: set[str]) -> list[str]:
             query = parse_qs(urlsplit(address).query, keep_blank_values=True) if isinstance(address, str) else {}
             if address is not None and (not isinstance(address, str) or "app" in query):
                 found.append(f"rule 2: {_id(doc)} forwardAuth address carries ?app=")
+            if address is not None:
+                forward_auth.add((meta.get("namespace"), meta.get("name")))
             # Short name, .svc or FQDN: the first DNS label names the outpost Service.
             if isinstance(address, str) and (urlsplit(address).hostname or "").split(".")[0] == GATE_OUTPOST:
                 gate_like.add((meta.get("namespace"), meta.get("name")))
@@ -156,15 +159,21 @@ def problems(docs: list[dict], gated: set[str]) -> list[str]:
                     gate_routes.append(route)
                 if entry_points != GATE_EP:
                     found.append(f"rule 5: {_id(route)} may serve {AUTH_HOST} on {entry_points or 'every entrypoint'}")
+            refs = set()
             for ref in rule.get("middlewares") or []:
                 ref = ref if isinstance(ref, dict) else {}
                 name, ref_ns = ref.get("name"), ref.get("namespace") or ns
+                refs.add((ref_ns, name))
                 if (ref_ns, name) not in middlewares:
                     found.append(f"rule 7: {_id(route)} references missing Middleware {ref_ns}/{name}")
                 if (ref_ns, name) in gate_like:
                     uses_gate = True
                     if not hosts or any(h != INTERNAL and not h.endswith("." + INTERNAL) for h in hosts):
                         found.append(f"rule 6: {_id(route)} sends a non-.internal host through {GATE_MW}")
+            internal = not hosts or any(h == INTERNAL or h.endswith("." + INTERNAL) for h in hosts)
+            # A gate-outpost copy counts too: it isn't held to rule 1.
+            if (GATE_NS, GATE_MW) not in refs and refs & forward_auth and internal:
+                found.append(f"rule 15: {_id(route)} sends a .internal host through forwardAuth other than {GATE_MW}")
         if uses_gate and entry_points != GATE_EP:
             found.append(f"rule 6: {_id(route)} uses {GATE_MW} on {entry_points or 'every entrypoint'}")
 
@@ -184,7 +193,7 @@ def problems(docs: list[dict], gated: set[str]) -> list[str]:
     if len(gate_routes) != 1:
         found.append(f"rule 9: {len(gate_routes)} IngressRoutes match {AUTH_HOST}, want exactly 1")
 
-    for host in sorted(gated):
+    for host in sorted(gated_hosts(docs)):
         served = []
         for route in routes:
             spec, ns = route.get("spec") or {}, (route.get("metadata") or {}).get("namespace")
@@ -243,7 +252,31 @@ def values_problems(values: dict) -> list[str]:
     return []
 
 
+def gated_hosts(docs: list[dict]) -> set[str]:
+    """Rule 10's hosts: the admin host (so its route losing the gate still fails) and every host on the gate."""
+    gated = {ADMIN_HOST}
+    for route in docs:
+        if route.get("kind") != "IngressRoute":
+            continue
+        ns = (route.get("metadata") or {}).get("namespace")
+        for rule in (route.get("spec") or {}).get("routes") or []:
+            refs = {(r.get("namespace") or ns, r.get("name")) for r in rule.get("middlewares") or []
+                    if isinstance(r, dict)}
+            if (GATE_NS, GATE_MW) in refs:
+                gated.update(_hosts(rule.get("match")) or [])
+    return gated
+
+
+def removal_problems(base_docs: list[dict], docs: list[dict]) -> list[str]:
+    """Rule 16: a host gated on the base must stay gated."""
+    return [f"rule 16: {host} is gated on the base, not here"
+            for host in sorted(gated_hosts(base_docs) - gated_hosts(docs))]
+
+
 # --- self-check fixtures -----------------------------------------------------------------------------------------
+
+# A made-up gated app; the real gated hosts come only from the render.
+SAMPLE = f"sample.{INTERNAL}"
 
 
 def _mw(name: str, address: str, ns: str = GATE_NS, **extra) -> dict:
@@ -389,21 +422,38 @@ def _bad_cases() -> dict[str, tuple[list[dict], str]]:
                                                     "app.kubernetes.io/name": ADMIN_APP}}}], "rule 14"),
         "14 admin pod on hostNetwork": (_replace(valid, "Deployment", ADMIN_APP, _admin_pod(host_network=True)),
                                         "rule 14"),
+        "10 gated host with a second, ungated route": (valid + [
+            _route("sample", f"Host(`{SAMPLE}`)", [gate_ref]),
+            _route("sample-open", f"Host(`{SAMPLE}`)")], "rule 10"),
+        "15 .internal host through authentik-middleware": (valid + [_route(
+            "sample", f"Host(`{SAMPLE}`)", [{"name": "authentik-middleware", "namespace": GATE_NS}])],
+            "rule 15"),
+        "15 .internal host through a gate-outpost copy": (valid + [_mw(
+            "ping", f"http://{GATE_OUTPOST}.{GATE_NS}:9000/ping"), _route(
+            "sample", f"Host(`{SAMPLE}`)", [{"name": "ping", "namespace": GATE_NS}])], "rule 15"),
+        "15 host-less route through authentik-middleware": (valid + [_route(
+            "any", "PathPrefix(`/`)", [{"name": "authentik-middleware", "namespace": GATE_NS}])], "rule 15"),
         "Ingress kind": (valid + [{"kind": "Ingress", "metadata": {"name": "i", "namespace": "x"}}], "Ingress"),
     }
 
 
 def self_check() -> None:
-    # The fixtures route only the admin host; the real GATED set is checked against the render.
-    found = problems(_valid(), {ADMIN_HOST})
+    found = problems(_valid())
     assert found == [], f"self-check: valid set failed: {found}"
+    gate_ref = {"name": GATE_MW, "namespace": GATE_NS}
+    found = problems(_valid() + [_route("sample", f"Host(`{SAMPLE}`)", [gate_ref])])
+    assert found == [], f"self-check: a second gated app failed: {found}"
     for name, (docs, expected) in _bad_cases().items():
-        found = problems(docs, {ADMIN_HOST})
+        found = problems(docs)
         assert any(expected in p for p in found), f"self-check: case {name!r} gave {found}"
     two_rules = _replace(_valid(), "IngressRoute", "authentik-internal-gate-route", _route(
         "authentik-internal-gate-route", f"Host(`{AUTH_HOST}`)", ns=GATE_NS, service=GATE_OUTPOST))
     two_rules[[d["metadata"]["name"] for d in two_rules].index("authentik-internal-gate-route")]["spec"]["routes"] *= 2
-    assert not [p for p in problems(two_rules, {ADMIN_HOST}) if "rule 9" in p], "self-check: one route counted twice"
+    assert not [p for p in problems(two_rules) if "rule 9" in p], "self-check: one route counted twice"
+    sample = _route("sample", f"Host(`{SAMPLE}`)", [gate_ref])
+    removed = removal_problems(_valid() + [sample], _valid())
+    assert removed == [f"rule 16: {SAMPLE} is gated on the base, not here"], f"self-check: rule 16: {removed}"
+    assert removal_problems(_valid(), _valid() + [sample]) == [], "self-check: a newly gated host failed rule 16"
     assert _docs("kind: X\nmetadata: {namespace: x}\n", "k", override=True)[0]["metadata"]["namespace"] == "k"
     assert _docs("kind: X\nmetadata: {namespace: x}\n", "k")[0]["metadata"]["namespace"] == "x"
     assert values_problems({"global": {"env": [{"name": "X", "value": "1"}]}}) == []
@@ -482,10 +532,36 @@ def render_app(path: str, app: dict) -> str:
                 "--namespace", app["namespace"], *[a for layer in layers for a in ("-f", layer)])
 
 
+def render_ref(ref: str) -> list[dict]:
+    """render() on a commit's tree, for rule 16."""
+    # An unresolvable ref must fail closed: an empty base would pass every removal.
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], capture_output=True).returncode:
+        raise SystemExit(f"base ref {ref} does not resolve (shallow checkout?)")
+    archive = subprocess.run(["git", "archive", ref], capture_output=True, check=True).stdout
+    cwd = os.getcwd()
+    with tempfile.TemporaryDirectory() as tree:
+        subprocess.run(["tar", "-x", "-C", tree], input=archive, check=True)
+        os.chdir(tree)
+        try:
+            return render()
+        finally:
+            os.chdir(cwd)
+
+
 def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--base", help="rule 16: hosts gated on this ref must stay gated (CI: origin/main)")
+    ap.add_argument("--override-label", help="rule 16: a PR label, read from PR_LABELS, that allows removals")
+    args = ap.parse_args()
     self_check()
     docs = render()
-    found = problems(docs, GATED) + values_problems(load_yaml(AUTHENTIK_VALUES))
+    found = problems(docs) + values_problems(load_yaml(AUTHENTIK_VALUES))
+    if args.base:
+        removed = removal_problems(render_ref(args.base), docs)
+        if removed and args.override_label and args.override_label in os.environ.get("PR_LABELS", "").split(","):
+            print(f"Rule 16 removals allowed by the {args.override_label} label:", *removed, sep="\n  ")
+        else:
+            found += removed
     if found:
         print(f"Internal admin gate FAILED ({len(found)} problems)")
         for problem in found:

@@ -39,7 +39,7 @@ python3 scripts/check-homepage-household.py   # PyYAML + helm: ADR 0018 rules fo
 python3 scripts/homepage/generate.py [--check|--inventory]   # PyYAML: pages from homepage/catalog.yaml (ADR 0019)
 python3 scripts/homepage/rendercheck/render_check.py [--serve]   # Docker + Playwright: both pages on a mock (ADR 0020)
 python3 scripts/homepage/make_icons.py        # Playwright: each page's PNG icon, after its favicon.svg changes
-python3 scripts/check-admin-gate.py           # PyYAML + helm: ADR 0014 gate
+python3 scripts/check-admin-gate.py --base origin/main --override-label admin-gate-removal-approved   # PyYAML + helm: ADR 0014 gate
 python3 scripts/check-jellyfin-compat.py      # PyYAML + helm + curl
 python3 scripts/check-argocd-notifications.py # PyYAML + helm: ntfy bodies stay valid JSON
 python3 scripts/check-alert-policy.py docker run --rm -i --network none --entrypoint promtool prom/prometheus:<ver>
@@ -77,6 +77,8 @@ Report what ran. The PR's ArgoCD diff preview is the review of record; renders d
 - Homepage pages come from homepage/catalog.yaml (ADR 0019, 0020): edit the catalog or `homepage/pages/`, run
   `generate.py` and commit both. Never edit the two ConfigMaps by hand; a new app's tile goes in the catalog.
 - `authAdmin` means the ADR 0014 gate (`authentik-internal-gate`); `-ru` variants inherit it. The gate ignores `?app=`.
+  Taking a host out of the gate (dropping `authAdmin` or `auth`, going public, deleting the app) fails rule 16 unless
+  the PR has the `admin-gate-removal-approved` label; only Ben adds it.
   Never rename `authentik Admins`. After the admin-middleware cleanup, fix forward, don't revert.
 - Authentik login CSS and mails follow ADR 0021: glass only through `ak-flow-executor`, class selectors only in the
   `no-hook` block, mails readable with all CSS removed. Brand CSS reaches the admin and user pages too.

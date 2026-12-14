@@ -81,7 +81,8 @@ controllers:
             cpu: 50m
             memory: 256Mi
           limits:
-            memory: 1Gi
+            # A connector's history pull holds the whole range in memory: Tandem's 6-month first sync passed 1Gi.
+            memory: 2Gi
         probes:
           liveness:
             enabled: true

@@ -10,6 +10,9 @@ controllers:
           LT_DISABLE_WEB_UI: "true"
           LT_THREADS: "4"
           LT_UPDATE_MODELS: "true"
+          # Workers abort when recycled after max-requests (libgomp vs onnxruntime thread-join race,
+          # LibreTranslate#1008); each abort dumped a ~134 MiB core into /app and filled the node disk.
+          OMP_NUM_THREADS: "1"
         probes:
           liveness:
             enabled: true

@@ -2,6 +2,7 @@ name: prowlarr
 namespace: media
 deployPhase: services
 commonValuesExtras:
+  - templates/postgres-consumer.yaml
   - templates/media-arr-common.yaml
 ingress:
   enabled: true

@@ -1,7 +1,5 @@
 controllers:
   main:
-    serviceAccount:
-      name: seerr-ru-postgres-completion
     containers:
       main:
         env:

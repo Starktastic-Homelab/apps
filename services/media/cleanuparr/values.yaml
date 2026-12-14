@@ -47,7 +47,6 @@ controllers:
     strategy: Recreate
     pod:
       securityContext: {}
-      automountServiceAccountToken: false
       nodeSelector:
         node-role.kubernetes.io/worker: "true"
     initContainers:
@@ -89,8 +88,6 @@ controllers:
           - --role
           - cleanuparr
         dependsOn: retained-state
-    serviceAccount:
-      name: cleanuparr-postgres-completion
 service:
   main:
     controller: main

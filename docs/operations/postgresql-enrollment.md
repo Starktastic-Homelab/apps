@@ -66,22 +66,21 @@ Nocturne (`services/health/nocturne`, three entries in one app Secret) is a work
 3. Copy that bundle's `enrollment-configmap.yaml`, `enrollment-job.yaml` and
    `enrollment-secret.yaml` over the files of the same name in
    `infrastructure/controllers/databases/postgres/manifests/`, and its
-   `application-secret.yaml` into the app's `manifests/` (for example `postgres-secret.yaml`).
-   Run Prettier on them (`pre-commit run --files ...` or `npx prettier@3.10.2 --write ...`);
+   `application-secret.yaml` into the app's `manifests/` (for example `postgres-secret.yaml`;
+   the app needs `manifests: true`). Run Prettier on them (`pre-commit run --files ...` or `npx prettier@3.10.2 --write ...`);
    the diff then shows only what the bundle changed.
-4. Add the app's namespace to the list in
+4. Add the app's namespace to `$namespaces` in
    `infrastructure/base-configs/templates/postgres-completion-gate.yaml` if it isn't there.
-5. Copy `services/media/seerr/manifests/postgres-completion-gate.yaml` into the
-   app's `manifests/` and rename its ServiceAccount, RoleBindings and subject to
-   `<app>-postgres-completion` in the app's namespace. The app needs `manifests: true`.
-6. Wire the gate. An app-template app with controller `main` adds
-   `templates/postgres-consumer.yaml` to `commonValuesExtras` and sets
-   `controllers.main.serviceAccount.name`, `pod.automountServiceAccountToken: false`
-   and the `enrollment` init's `--id/--database/--role` args (plus `dependsOn` after
-   its other inits). Further identities in the same Pod get their own init and mounts
-   (nocturne's `enrollment-app`). Other charts copy the inline init and volumes from
-   crowdsec, pgadmin or grafana in kube-prometheus-stack.
-7. Run `python3 -m unittest discover -s scripts/postgres-enrollment/tests -v` and
+   base-configs then renders the gate ConfigMap and the `postgres-completion` ServiceAccount
+   there and binds it to the reader Roles.
+5. Wire the gate. An app-template app with controller `main` adds
+   `templates/postgres-consumer.yaml` to `commonValuesExtras`, which sets the ServiceAccount,
+   turns the Pod's token off and adds the `enrollment` init. The app gives that init its
+   `--id/--database/--role` args (plus `dependsOn` after its other inits). Further identities
+   in the same Pod get their own init and mounts (prowlarr's `enrollment-log`). Other charts
+   copy the inline init and volumes from pgadmin and run as `postgres-completion`, or, to
+   keep the chart's own ServiceAccount, add it to `$chartAccounts` (crowdsec, grafana).
+6. Run `python3 -m unittest discover -s scripts/postgres-enrollment/tests -v` and
    render the app. After merge, the PostgreSQL Application needs a full sync (see
    below); the app's fresh Pods wait at the gate until its hook succeeds.
 

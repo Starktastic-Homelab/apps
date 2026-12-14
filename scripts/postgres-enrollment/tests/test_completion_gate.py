@@ -21,7 +21,7 @@ NAME = 'postgres-completion-gate'
 
 
 def template_namespaces():
-    return set(re.search(r'range list((?: "[a-z0-9-]+")+)', TEMPLATE.read_text()).group(1).split('"')[1::2])
+    return set(re.search(r'\$namespaces := list((?: "[a-z0-9-]+")+)', TEMPLATE.read_text()).group(1).split('"')[1::2])
 
 
 class CompletionGate(unittest.TestCase):
@@ -64,13 +64,19 @@ class CompletionGate(unittest.TestCase):
         self.assertEqual(consumers, template_namespaces())
 
     @unittest.skipUnless(shutil.which('helm'), 'helm not on PATH')
-    def test_rendered_configmaps_hold_the_source(self):
+    def test_rendered_gate_objects(self):
         out = subprocess.run(['helm', 'template', 'base-configs', 'infrastructure/base-configs',
                               '-f', 'templates/globals.yaml'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-        gates = [d for d in yaml.safe_load_all(out) if d and d['kind'] == 'ConfigMap' and d['metadata']['name'] == NAME]
+        docs = [d for d in yaml.safe_load_all(out) if d]
+        gates = [d for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'] == NAME]
         self.assertEqual({d['metadata']['namespace'] for d in gates}, template_namespaces())
         for d in gates:
             self.assertEqual(d['data'], {'completion_gate.py': GATE.read_text()})
+            self.assertEqual(d['metadata']['annotations'], {'reloader.stakater.com/ignore': 'true'})
+        bindings = [d for d in docs if d['kind'] == 'RoleBinding' and d['metadata']['name'] == 'postgres-completion-consumers']
+        self.assertEqual({d['metadata']['namespace'] for d in bindings}, {'argocd', 'databases'})
+        for d in bindings:
+            self.assertEqual({s['namespace'] for s in d['subjects']}, template_namespaces())
 
 
 if __name__ == '__main__':

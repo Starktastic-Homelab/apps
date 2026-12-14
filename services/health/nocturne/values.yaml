@@ -98,10 +98,7 @@ controllers:
     # Exactly one API process: background syncs and job guards are in-process (upstream "Single API process").
     replicas: 1
     strategy: Recreate
-    serviceAccount:
-      name: nocturne-postgres-completion
     pod:
-      automountServiceAccountToken: false
       nodeSelector:
         node-role.kubernetes.io/worker: "true"
     initContainers:

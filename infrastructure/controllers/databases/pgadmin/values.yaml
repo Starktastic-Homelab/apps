@@ -50,7 +50,7 @@ nodeSelector:
   node-role.kubernetes.io/worker: "true"
 serviceAccount:
   create: false
-  name: pgadmin-postgres-completion
+  name: postgres-completion
   automountServiceAccountToken: false
 extraInitContainers: |
   - name: pgadmin-retained-state

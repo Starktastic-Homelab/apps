@@ -24,11 +24,8 @@ controllers:
                 port: 9696
     replicas: 1
     strategy: Recreate
-    serviceAccount:
-      name: prowlarr-postgres-completion
     pod:
       securityContext: {}
-      automountServiceAccountToken: false
       nodeSelector:
         node-role.kubernetes.io/worker: "true"
     initContainers:
@@ -62,11 +59,7 @@ controllers:
           limits:
             cpu: 100m
             memory: 64Mi
-      enrollment-main:
-        command:
-          - python3
-          - -B
-          - /gate/completion_gate.py
+      enrollment:
         args:
           - --id
           - prowlarr-main
@@ -74,27 +67,6 @@ controllers:
           - prowlarr_main
           - --role
           - prowlarr_main
-        securityContext:
-          runAsNonRoot: true
-          runAsUser: 1001
-          runAsGroup: 1001
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-              - ALL
-          seccompProfile:
-            type: RuntimeDefault
-        resources:
-          requests:
-            cpu: 25m
-            memory: 32Mi
-          limits:
-            cpu: 100m
-            memory: 64Mi
-        image:
-          repository: python
-          digest: sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
         dependsOn: retained-state
       enrollment-log:
         command:
@@ -129,7 +101,7 @@ controllers:
         image:
           repository: python
           digest: sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
-        dependsOn: enrollment-main
+        dependsOn: enrollment
 service:
   main:
     ports:
@@ -138,39 +110,16 @@ service:
 persistence:
   media:
     enabled: false
+  # templates/postgres-consumer.yaml mounts both gate volumes for `enrollment`.
   pg-completion-script:
-    type: configMap
-    name: postgres-completion-gate
-    defaultMode: 292
-    globalMounts: []
     advancedMounts:
       main:
-        enrollment-main:
-          - path: /gate
-            readOnly: true
         enrollment-log:
           - path: /gate
             readOnly: true
   pg-completion-api:
-    type: custom
-    volumeSpec:
-      projected:
-        defaultMode: 292
-        sources:
-          - serviceAccountToken:
-              path: token
-              expirationSeconds: 600
-          - configMap:
-              name: kube-root-ca.crt
-              items:
-                - key: ca.crt
-                  path: ca.crt
-    globalMounts: []
     advancedMounts:
       main:
-        enrollment-main:
-          - path: /gate-api
-            readOnly: true
         enrollment-log:
           - path: /gate-api
             readOnly: true

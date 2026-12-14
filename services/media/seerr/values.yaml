@@ -40,11 +40,8 @@ controllers:
             port: 5055
     replicas: 1
     strategy: Recreate
-    serviceAccount:
-      name: seerr-postgres-completion
     pod:
       securityContext: {}
-      automountServiceAccountToken: false
       nodeSelector:
         node-role.kubernetes.io/worker: "true"
     initContainers:

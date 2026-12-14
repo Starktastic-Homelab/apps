@@ -1,9 +1,15 @@
 # PostgreSQL enrollment completion gate wiring shared by app-template consumers
 # whose controller is `main` with init container `enrollment`.
-# Loaded via `commonValuesExtras`. Each app still sets its ServiceAccount, the
-# enrollment args (--id/--database/--role) and dependsOn.
+# Loaded via `commonValuesExtras`. Each app still sets the enrollment args
+# (--id/--database/--role) and dependsOn.
 controllers:
   main:
+    # Rendered per namespace by infrastructure/base-configs/templates/postgres-completion-gate.yaml.
+    serviceAccount:
+      name: postgres-completion
+    pod:
+      # The API token reaches only the enrollment init, through pg-completion-api.
+      automountServiceAccountToken: false
     initContainers:
       enrollment:
         command:

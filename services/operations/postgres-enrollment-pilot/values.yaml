@@ -7,17 +7,8 @@ controllers:
     type: deployment
     replicas: 1
     strategy: Recreate
-    serviceAccount:
-      name: pg-enrollment-1e4986c3643f40013471
     initContainers:
-      postgres-enrollment-acceptance:
-        image:
-          repository: python
-          digest: sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
-        command:
-          - python3
-          - -B
-          - /gate/completion_gate.py
+      enrollment:
         args:
           - --id
           - pg-enrollment-pilot
@@ -25,24 +16,6 @@ controllers:
           - homelab_enrollment_pilot
           - --role
           - homelab_enrollment_pilot
-        securityContext:
-          runAsNonRoot: true
-          runAsUser: 1001
-          runAsGroup: 1001
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-              - ALL
-          seccompProfile:
-            type: RuntimeDefault
-        resources:
-          requests:
-            cpu: 25m
-            memory: 32Mi
-          limits:
-            cpu: 100m
-            memory: 64Mi
     containers:
       main:
         image:
@@ -99,40 +72,6 @@ service: {}
 persistence:
   config:
     enabled: false
-  pg-completion-script:
-    enabled: true
-    type: custom
-    volumeSpec:
-      configMap:
-        name: postgres-completion-gate
-        defaultMode: 292
-    globalMounts: []
-    advancedMounts:
-      main:
-        postgres-enrollment-acceptance:
-          - path: /gate
-            readOnly: true
-  pg-completion-api:
-    enabled: true
-    type: custom
-    volumeSpec:
-      projected:
-        defaultMode: 292
-        sources:
-          - serviceAccountToken:
-              path: token
-              expirationSeconds: 600
-          - configMap:
-              name: kube-root-ca.crt
-              items:
-                - key: ca.crt
-                  path: ca.crt
-    globalMounts: []
-    advancedMounts:
-      main:
-        postgres-enrollment-acceptance:
-          - path: /gate-api
-            readOnly: true
   pg-completion-password:
     enabled: true
     type: custom

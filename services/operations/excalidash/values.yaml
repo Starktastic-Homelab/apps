@@ -100,16 +100,8 @@ controllers:
 
     replicas: 1
     strategy: Recreate
-    pod:
-      automountServiceAccountToken: false
-    serviceAccount:
-      name: pg-enrollment-79675ba459da9b1e17ec
     initContainers:
-      postgres-enrollment-acceptance:
-        command:
-          - python3
-          - -B
-          - /gate/completion_gate.py
+      enrollment:
         args:
           - --id
           - excalidash
@@ -117,27 +109,6 @@ controllers:
           - excalidash
           - --role
           - excalidash
-        securityContext: &id001
-          runAsNonRoot: true
-          runAsUser: 1001
-          runAsGroup: 1001
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-              - ALL
-          seccompProfile:
-            type: RuntimeDefault
-        resources:
-          requests:
-            cpu: 25m
-            memory: 32Mi
-          limits:
-            cpu: 100m
-            memory: 64Mi
-        image:
-          repository: python
-          digest: sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
 service:
   main:
     controller: main
@@ -155,33 +126,3 @@ persistence:
       main:
         backend:
           - path: /app/prisma
-  pg-completion-script:
-    type: configMap
-    name: postgres-completion-gate
-    defaultMode: 292
-    globalMounts: []
-    advancedMounts:
-      main:
-        postgres-enrollment-acceptance:
-          - path: /gate
-            readOnly: true
-  pg-completion-api:
-    type: custom
-    volumeSpec:
-      projected:
-        defaultMode: 292
-        sources:
-          - serviceAccountToken:
-              path: token
-              expirationSeconds: 600
-          - configMap:
-              name: kube-root-ca.crt
-              items:
-                - key: ca.crt
-                  path: ca.crt
-    globalMounts: []
-    advancedMounts:
-      main:
-        postgres-enrollment-acceptance:
-          - path: /gate-api
-            readOnly: true

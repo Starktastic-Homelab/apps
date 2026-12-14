@@ -1,11 +1,45 @@
-{{- /* One PostgreSQL enrollment completion gate per consumer namespace; consumers mount it at /gate. */}}
-{{- range list "crowdsec" "databases" "health" "media" "monitoring" "operations" }}
+{{- /* PostgreSQL enrollment completion gate, per consumer namespace: the script (consumers mount it at /gate) and the
+       ServiceAccount their acceptance init runs as, bound to the PostgreSQL Application's two reader Roles. */}}
+{{- $namespaces := list "crowdsec" "databases" "health" "media" "monitoring" "operations" }}
+{{- /* Chart-native consumers that keep the ServiceAccount their chart runs as. */}}
+{{- $chartAccounts := dict "crowdsec" "default" "monitoring" "kube-prometheus-stack-grafana" }}
+{{- range $namespaces }}
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: postgres-completion-gate
   namespace: {{ . }}
+  annotations:
+    # Only init containers read it, at start: a running consumer gains nothing from a restart when it changes.
+    reloader.stakater.com/ignore: "true"
 data:
   completion_gate.py: |{{ $.Files.Get "files/postgres-enrollment/completion_gate.py" | nindent 4 }}
+{{- if not (hasKey $chartAccounts .) }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: postgres-completion
+  namespace: {{ . }}
+automountServiceAccountToken: false
+{{- end }}
+{{- end }}
+{{- range list "argocd" "databases" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: postgres-completion-consumers
+  namespace: {{ . }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: postgres-enrollment-completion-reader
+subjects:
+  {{- range $namespaces }}
+  - kind: ServiceAccount
+    name: {{ get $chartAccounts . | default "postgres-completion" }}
+    namespace: {{ . }}
+  {{- end }}
 {{- end }}

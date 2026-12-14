@@ -105,13 +105,15 @@ GET of one named object: `argocd/applications/postgres` and
 Secrets through the API, list/watch objects, modify resources or use administrator
 credentials. Multi-namespace resources require reviewed Argo project permissions.
 
-Each consumer binds a ServiceAccount to `postgres-enrollment-completion-reader` in
-both `argocd` and `databases` (a gate manifest in its `manifests/`, usually
-`postgres-completion-gate.yaml`): its own, with `automountServiceAccountToken: false`,
-or, for crowdsec and grafana, the one the chart already uses. Most app-template
-consumers take the `enrollment` init container and both gate volumes from
-`templates/postgres-consumer.yaml`; prowlarr, excalidash, the pilot and the
-chart-native consumers (crowdsec, pgadmin, grafana) carry them inline. Do not mount `/gate-api` or its volume in the main app:
+The same template renders a `postgres-completion` ServiceAccount (token automount
+off) in each of those namespaces and binds them, in both `argocd` and `databases`,
+to `postgres-enrollment-completion-reader` (`postgres-completion-consumers`).
+crowdsec and grafana keep the account their chart runs as, listed in
+`$chartAccounts`. The ConfigMaps carry `reloader.stakater.com/ignore`: only init
+containers read the script, at start, so a gate change restarts no running consumer.
+App-template consumers take the account, the `enrollment` init container and both
+gate volumes from `templates/postgres-consumer.yaml`; pgadmin, crowdsec and grafana
+carry the init inline. Do not mount `/gate-api` or its volume in the main app:
 the projected token is confined to the Python init. Consumers do not check their
 own database login; an app with a wrong credential fails on its own when it
 connects. The main app receives its ordinary app credentials through its existing

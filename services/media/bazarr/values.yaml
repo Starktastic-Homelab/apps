@@ -34,11 +34,8 @@ controllers:
                 key: password
     replicas: 1
     strategy: Recreate
-    serviceAccount:
-      name: bazarr-postgres-completion
     pod:
       securityContext: {}
-      automountServiceAccountToken: false
       nodeSelector:
         node-role.kubernetes.io/worker: "true"
     initContainers:

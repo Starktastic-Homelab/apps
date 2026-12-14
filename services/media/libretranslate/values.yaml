@@ -5,14 +5,14 @@ controllers:
         image:
           repository: libretranslate/libretranslate
           tag: v1.10.0@sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2
+        # The entrypoint recycles each gunicorn worker every 250 requests (hardcoded), and the worker aborts on exit,
+        # dropping a ~134 MiB core into /app each time (33 GiB on kube-worker-01 in 4 days). No core dumps here.
+        command: ["/bin/sh", "-c", "ulimit -c 0 && exec ./scripts/entrypoint.sh"]
         env:
           LT_LOAD_ONLY: "en,he,ru"
           LT_DISABLE_WEB_UI: "true"
           LT_THREADS: "4"
           LT_UPDATE_MODELS: "true"
-          # Workers abort when recycled after max-requests (libgomp vs onnxruntime thread-join race,
-          # LibreTranslate#1008); each abort dumped a ~134 MiB core into /app and filled the node disk.
-          OMP_NUM_THREADS: "1"
         probes:
           liveness:
             enabled: true

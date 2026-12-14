@@ -1,5 +1,5 @@
 """The completion gate exists once in git: the base-configs source plus the hash-bound enrollment copy."""
-import argparse
+import json
 import re
 import shutil
 import subprocess
@@ -17,7 +17,7 @@ from completion_gate import generation, hook_name  # noqa: E402
 GATE = prepare.GATE
 TEMPLATE = ROOT / 'infrastructure/base-configs/templates/postgres-completion-gate.yaml'
 ENROLLMENT = ROOT / 'infrastructure/controllers/databases/postgres/manifests'
-NAME = prepare.GATE_CONFIGMAP
+NAME = 'postgres-completion-gate'
 
 
 def template_namespaces():
@@ -35,6 +35,15 @@ class CompletionGate(unittest.TestCase):
             self.skipTest('enrollment hook held (wave 6 Git hold)')
         job = yaml.safe_load((ENROLLMENT / 'enrollment-job.yaml').read_text())
         self.assertEqual(job['metadata']['name'], hook_name(data['acceptance-generation']))
+
+    def test_enrollment_configmap_is_a_fresh_render(self):
+        # Runtime, gate and Job template edits must be published by regenerating, never by patching one input.
+        text = (ENROLLMENT / 'enrollment-configmap.yaml').read_text()
+        config = json.loads(yaml.safe_load(text)['data']['config.json'])
+        encrypted = yaml.safe_load((ENROLLMENT / 'enrollment-secret.yaml').read_text())['spec']['encryptedData']
+        fresh = prepare.dump_configmap(prepare.render_configmap(config, encrypted))
+        # Prettier only requotes the metadata annotation; the data section must match byte for byte.
+        self.assertEqual(fresh.split('\ndata:\n')[1], text.split('\ndata:\n')[1])
 
     def test_no_other_copy_in_git(self):
         marker = GATE.read_text().splitlines()[1]
@@ -62,16 +71,6 @@ class CompletionGate(unittest.TestCase):
         self.assertEqual({d['metadata']['namespace'] for d in gates}, template_namespaces())
         for d in gates:
             self.assertEqual(d['data'], {'completion_gate.py': GATE.read_text()})
-
-    def test_generated_consumer_mounts_the_shared_configmap(self):
-        options = argparse.Namespace(id='example', database='example', role='example', app_namespace='media',
-                                     app_secret='example-db-secret', app_password_key='password')
-        resources, fragment = prepare.consumer_sources(options)
-        self.assertNotIn('ConfigMap', [r['kind'] for r in resources])
-        self.assertEqual([c['name'] for c in fragment['initContainers']], ['postgres-enrollment-acceptance'])
-        self.assertEqual([v['name'] for v in fragment['volumes']], ['pg-completion-script', 'pg-completion-api'])
-        script = next(v for v in fragment['volumes'] if v['name'] == 'pg-completion-script')
-        self.assertEqual(script['configMap']['name'], NAME)
 
 
 if __name__ == '__main__':

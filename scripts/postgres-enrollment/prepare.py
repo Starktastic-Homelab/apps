@@ -22,7 +22,6 @@ GATE = ROOT.parents[1] / 'infrastructure' / 'base-configs' / 'files' / 'postgres
 sys.path.insert(0, str(GATE.parent))
 from completion_gate import generation, hook_name  # noqa: E402
 
-GATE_CONFIGMAP = 'postgres-completion-gate'
 NAME = re.compile(r'[a-z][a-z0-9_]{0,62}', re.ASCII)
 KEY = re.compile(r'[a-z][a-z0-9_-]{0,62}', re.ASCII)
 KUBE_NAME = re.compile(r'[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?', re.ASCII)
@@ -74,42 +73,17 @@ def render_configmap(config: dict, encrypted_data=None) -> dict:
     return result
 
 
-def consumer_sources(options) -> tuple[list[dict], dict]:
-    # Include the enrollment ID: several credentials may share an application Secret.
-    suffix = hashlib.sha256(json.dumps([options.id, options.app_namespace, options.app_secret]).encode()).hexdigest()[:20]
-    name = 'pg-enrollment-' + suffix
-    metadata = {'name': name, 'namespace': options.app_namespace,
-                'annotations': {'argocd.argoproj.io/sync-wave': '-1'}}
-    resources = [{'apiVersion': 'v1', 'kind': 'ServiceAccount', 'metadata': metadata,
-                  'automountServiceAccountToken': False}]
-    for namespace in ('argocd', 'databases'):
-        resources.append({'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'RoleBinding',
-                          'metadata': {**metadata, 'namespace': namespace},
-                          'roleRef': {'apiGroup': 'rbac.authorization.k8s.io', 'kind': 'Role',
-                                      'name': 'postgres-enrollment-completion-reader'},
-                          'subjects': [{'kind': 'ServiceAccount', 'name': name,
-                                        'namespace': options.app_namespace}]})
-    security = {'runAsNonRoot': True, 'runAsUser': 1001, 'runAsGroup': 1001,
-                'allowPrivilegeEscalation': False, 'readOnlyRootFilesystem': True,
-                'capabilities': {'drop': ['ALL']}, 'seccompProfile': {'type': 'RuntimeDefault'}}
-    def mount(volume, path):
-        return {'name': volume, 'mountPath': path, 'readOnly': True}
-    fragment = {
-        'serviceAccountName': name, 'automountServiceAccountToken': False,
-        'initContainers': [
-            {'name': 'postgres-enrollment-acceptance',
-             'image': 'python@sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8',
-             'command': ['python3', '-B', '/gate/completion_gate.py'],
-             'args': ['--id', options.id, '--database', options.database, '--role', options.role],
-             'securityContext': security,
-             'resources': {'requests': {'cpu': '25m', 'memory': '32Mi'}, 'limits': {'cpu': '100m', 'memory': '64Mi'}},
-             'volumeMounts': [mount('pg-completion-script', '/gate'), mount('pg-completion-api', '/gate-api')]}],
-        'volumes': [
-            {'name': 'pg-completion-script', 'configMap': {'name': GATE_CONFIGMAP, 'defaultMode': 0o444}},
-            {'name': 'pg-completion-api', 'projected': {'defaultMode': 0o444, 'sources': [
-                {'serviceAccountToken': {'path': 'token', 'expirationSeconds': 600}},
-                {'configMap': {'name': 'kube-root-ca.crt', 'items': [{'key': 'ca.crt', 'path': 'ca.crt'}]}}]}}]}
-    return resources, fragment
+class Block(str):
+    pass
+
+
+yaml.SafeDumper.add_representer(Block, lambda dumper, value: dumper.represent_scalar(
+    'tag:yaml.org,2002:str', value, style='|'))
+
+
+def dump_configmap(configmap: dict) -> str:
+    # Literal blocks, as committed: after Prettier the bundle file replaces the published one byte for byte.
+    return yaml.safe_dump({**configmap, 'data': {k: Block(v) for k, v in configmap['data'].items()}}, sort_keys=False)
 
 
 def validate_sealed(obj, name, namespace):
@@ -211,12 +185,9 @@ def prepare_bundle(options: argparse.Namespace) -> Path:
         configmap = render_configmap(config, encrypted['spec']['encryptedData'])
         job = json.loads(configmap['data']['job-template.json'])
         job['metadata']['name'] = hook_name(configmap['data']['acceptance-generation'])
-        consumer, init = consumer_sources(options)
         documents = {'enrollment-job.yaml': yaml.safe_dump(job, sort_keys=False),
-                     'consumer-gate.yaml': yaml.safe_dump_all(consumer, sort_keys=False),
-                     'consumer-init.yaml': yaml.safe_dump(init, sort_keys=False),
                      'config.json': json.dumps(config, indent=2) + '\n',
-                     'enrollment-configmap.yaml': yaml.safe_dump(configmap, sort_keys=False),
+                     'enrollment-configmap.yaml': dump_configmap(configmap),
                      'enrollment-secret.yaml': yaml.safe_dump(encrypted, sort_keys=False),
                      'application-secret.yaml': yaml.safe_dump(client, sort_keys=False)}
         # Exclusive reservation: concurrent/repeated runs cannot replace another bundle.

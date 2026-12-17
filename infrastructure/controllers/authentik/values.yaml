@@ -111,6 +111,8 @@ worker:
     - name: oidc-client-secrets
       secret:
         secretName: authentik-oidc-clients
+        # a missing file already fails the import safely, so a missing Secret must not block the worker
+        optional: true
   volumeMounts:
     - name: oidc-client-secrets
       mountPath: /oidc-clients

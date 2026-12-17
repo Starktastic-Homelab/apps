@@ -7,7 +7,9 @@ metadata:
 # Service account for OIDC work that blueprints can't do (ADR 0024), e.g. reading live providers from homelab-ws.
 # Its role may view and add applications and OAuth2 providers, nothing else. Not change or delete: Authentik shows a
 # provider's client secret to whoever may change it, so change rights would expose every app's secret. An application
-# it adds has no binding, so it denies everyone until a blueprint binds it. Ben makes its API token by hand.
+# it adds has no binding, so it denies everyone until a blueprint binds it. Ben makes its API token by hand, not
+# expiring: an expiring API token gets a new key when it expires. token-expires below covers only tokens the
+# account makes for itself (any user may), so those do expire.
 # Role permissions are only ever added on import: deleting a line here does not revoke it; remove it in the UI too.
 
 entries:

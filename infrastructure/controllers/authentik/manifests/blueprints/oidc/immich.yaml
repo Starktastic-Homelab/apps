@@ -95,7 +95,12 @@ entries:
     state: present
     conditions:
       - !Find [authentik_core.group, [name, immich-users]]
-      - !Find [authentik_policies.policybinding, [target, !Find [authentik_core.application, [slug, immich]]], [group, !Find [authentik_core.group, [name, immich-users]]], [order, 0]]
+      - !Find [
+          authentik_policies.policybinding,
+          [target, !Find [authentik_core.application, [slug, immich]]],
+          [group, !Find [authentik_core.group, [name, immich-users]]],
+          [order, 0]
+        ]
     attrs:
       enabled: true
       negate: false
@@ -108,7 +113,12 @@ entries:
     state: present
     conditions:
       - !Find [authentik_core.group, [name, immich-admins]]
-      - !Find [authentik_policies.policybinding, [target, !Find [authentik_core.application, [slug, immich]]], [group, !Find [authentik_core.group, [name, immich-admins]]], [order, 1]]
+      - !Find [
+          authentik_policies.policybinding,
+          [target, !Find [authentik_core.application, [slug, immich]]],
+          [group, !Find [authentik_core.group, [name, immich-admins]]],
+          [order, 1]
+        ]
     attrs:
       enabled: true
       negate: false

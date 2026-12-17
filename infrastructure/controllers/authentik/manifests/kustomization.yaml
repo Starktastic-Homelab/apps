@@ -70,4 +70,5 @@ configMapGenerator:
       - immich.yaml=blueprints/oidc/immich.yaml
       - nocturne.yaml=blueprints/oidc/nocturne.yaml
       - paperless-ngx.yaml=blueprints/oidc/paperless-ngx.yaml
+      - home-assistant.yaml=blueprints/oidc/home-assistant.yaml
       # new-oidc-app.sh: new apps go above this line

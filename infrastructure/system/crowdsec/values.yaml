@@ -38,6 +38,30 @@ config:
       password: ${CROWDSEC_POSTGRES_PASSWORD}
       sslmode: disable
       max_open_conns: 5
+  parsers:
+    s02-enrich:
+      # Guests browsing an Immich shared link (the wedding photo drop) from one venue or carrier IP
+      # would trip base-http-scenarios: http-crawl-non_statics counts each /api/assets/<uuid> as a
+      # distinct file name (40 per IP and host, 2/s leak), and http-probing counts the 404 Immich returns
+      # for a thumbnail not yet generated (10 distinct paths). One ban cuts off every guest on that IP.
+      # Immich's web client puts the share's key= or slug= on every API, thumbnail and HLS request, and
+      # answers 2xx only when the link is valid, so a successful GET with one is a guest reading the
+      # album. Errors (other than a missing thumbnail), uploads and every other host still reach the
+      # scenarios. A community-blocklist decision on the IP still applies; this only stops local bans.
+      # Never put the share's slug or key here: the repo is public and the slug guards the album.
+      immich-share-whitelist.yaml: |
+        name: starktastic/immich-share-whitelist
+        description: "Successful Immich shared-link reads on photos.benplus.app"
+        whitelist:
+          reason: "Immich shared-link read (guests on one shared IP)"
+          expression:
+            - >-
+              evt.Meta.target_fqdn == 'photos.benplus.app'
+              && evt.Meta.http_verb in ['GET', 'HEAD']
+              && evt.Meta.http_path matches '^/api/[^?]*[?](.*&)?(key|slug)=[^&]'
+              && (evt.Meta.http_status matches '^(2[0-9][0-9]|304)$'
+              || (evt.Meta.http_status == '404'
+              && evt.Meta.http_path matches '^/api/assets/[0-9a-f-]{36}/thumbnail[?]'))
 
 # ---------------------------------------------------------------------------
 # LAPI (Local API) - central decision engine

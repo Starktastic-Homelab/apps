@@ -84,6 +84,8 @@ Report what ran. The PR's ArgoCD diff preview is the review of record; renders d
   `no-hook` block, mails readable with all CSS removed. Brand CSS reaches the admin and user pages too.
 - Every Authentik application needs a binding: with `core_default_app_access` off (ADR 0016) an unbound app denies
   everyone. Open apps bind the `Any account` policy in `blueprints/app-access.yaml`.
+- New Authentik OIDC apps are blueprints (ADR 0024): run `scripts/new-oidc-app.sh`; it seals the client secret for
+  Authentik and the app and writes `blueprints/oidc/<slug>.yaml` with the app's binding. Never print the secret.
 - Traefik sends HSTS with includeSubDomains on websecure and websec-int: every name under starktastic.net and
   benplus.app must keep valid TLS, or browsers refuse it for a year.
 - Retained storage (`infrastructure/base-configs/files/retained-volumes.json`, `docs/runbooks/storage-vm-*.md`):

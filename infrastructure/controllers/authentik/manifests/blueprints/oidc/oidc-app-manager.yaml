@@ -1,0 +1,40 @@
+version: 1
+metadata:
+  labels:
+    blueprints.goauthentik.io/instantiate: "true"
+  name: OIDC app manager
+
+# Service account for OIDC work that blueprints can't do (ADR 0024), e.g. reading live providers from homelab-ws.
+# Its role may view and add applications and OAuth2 providers, nothing else. Not change or delete: Authentik shows a
+# provider's client secret to whoever may change it, so change rights would expose every app's secret. An application
+# it adds has no binding, so it denies everyone until a blueprint binds it. Ben makes its API token by hand, not
+# expiring: an expiring API token gets a new key when it expires. token-expires below covers only tokens the
+# account makes for itself (any user may), so those do expire.
+# Role permissions are only ever added on import: deleting a line here does not revoke it; remove it in the UI too.
+
+entries:
+  - model: authentik_rbac.role
+    id: role
+    identifiers:
+      name: OIDC app manager
+    state: present
+    attrs:
+      permissions:
+        - authentik_core.view_application
+        - authentik_core.add_application
+        - authentik_providers_oauth2.view_oauth2provider
+        - authentik_providers_oauth2.add_oauth2provider
+
+  - model: authentik_core.user
+    identifiers:
+      username: oidc-app-manager
+    state: present
+    attrs:
+      name: oidc-app-manager
+      type: service_account
+      path: goauthentik.io/service-accounts
+      is_active: true
+      attributes:
+        goauthentik.io/user/token-expires: true
+      roles:
+        - !KeyOf role

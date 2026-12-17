@@ -1,0 +1,62 @@
+version: 1
+metadata:
+  labels:
+    blueprints.goauthentik.io/instantiate: "true"
+  name: OIDC __SLUG__
+
+# Made by scripts/new-oidc-app.sh (ADR 0024). Provider, application and access binding of one OIDC app.
+# The client secret is key __SLUG__ of the SealedSecret authentik-oidc-clients, read from the worker's
+# /oidc-clients. If that file is missing, !File gives null and the whole import fails, changing nothing;
+# Authentik retries at its next hourly discovery. Authentik re-imports only when this file changes, so after
+# rotating the secret, change this file too (the date below).
+# Secret sealed: __DATE__
+
+entries:
+  - model: authentik_providers_oauth2.oauth2provider
+    id: provider
+    identifiers:
+      name: __NAME__
+    state: present
+    attrs:
+      client_type: confidential
+      client_id: __SLUG__
+      client_secret: !File /oidc-clients/__SLUG__
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+      redirect_uris:
+        - matching_mode: strict
+          url: __REDIRECT_URI__
+      sub_mode: hashed_user_id
+      issuer_mode: per_provider
+      access_code_validity: minutes=1
+      access_token_validity: minutes=5
+      refresh_token_validity: days=30
+
+  - model: authentik_core.application
+    id: application
+    identifiers:
+      slug: __SLUG__
+    state: present
+    attrs:
+      name: __NAME__
+      provider: !KeyOf provider
+      policy_engine_mode: any
+
+  # Who may sign in. It lives here, not in app-access.yaml, because that blueprint is atomic: a binding there
+  # for an application this file has not created yet would fail all of app-access. Admins only by default;
+  # for an app meant for every account, bind the `Any account` policy instead of the group:
+  #   policy: !Find [authentik_policies_expression.expressionpolicy, [name, Any account]]
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf application
+      group: !Find [authentik_core.group, [name, "authentik Admins"]]
+      order: 0
+    state: present
+    attrs:
+      enabled: true
+      negate: false

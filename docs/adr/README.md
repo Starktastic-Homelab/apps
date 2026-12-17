@@ -37,3 +37,4 @@ that supersedes the old one (don't rewrite history).
 | 0021 | [Authentik login pages and mails match the dashboards](0021-authentik-login-and-mails-match-the-dashboards.md) | Accepted |
 | 0022 | [Put ha-mcp behind basic auth at Traefik and one NetworkPolicy](0022-ha-mcp-basic-auth-edge.md) | Accepted |
 | 0023 | [Keep Nocturne health data internal, on enrolled roles in the shared Postgres](0023-nocturne-health-data.md) | Proposed |
+| 0024 | [Authentik OIDC apps as blueprints](0024-authentik-oidc-apps-as-blueprints.md) | Proposed |

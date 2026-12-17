@@ -14,6 +14,7 @@ resources:
   - ldap-outpost-secret.yaml
   - ldap-outpost-service.yaml
   - ldap-outpost-servicemonitor.yaml
+  - oidc-clients-sealedsecret.yaml
   - smtp-authentik-secret.yaml
 
 generatorOptions:
@@ -48,3 +49,8 @@ configMapGenerator:
   - name: authentik-app-access-blueprint
     files:
       - app-access.yaml=blueprints/app-access.yaml
+  # One file per OIDC app (ADR 0024); scripts/new-oidc-app.sh adds its line above the marker.
+  - name: authentik-oidc-blueprints
+    files:
+      - oidc-app-manager.yaml=blueprints/oidc/oidc-app-manager.yaml
+      # new-oidc-app.sh: new apps go above this line

@@ -8,6 +8,7 @@ blueprints:
     - authentik-branding-blueprint
     - authentik-recovery-blueprint
     - authentik-app-access-blueprint
+    - authentik-oidc-blueprints
 global:
   # Its env must go live: cluster-apps.yaml ignores Secret data without this annotation.
   # checksum/secret hashes the whole Secret, annotations included: editing this rolls server and worker once.
@@ -105,6 +106,15 @@ server:
     - secretRef:
         name: authentik-secret
 worker:
+  # OIDC client secrets for the per-app blueprints' !File tags (ADR 0024). Only the worker imports blueprints.
+  volumes:
+    - name: oidc-client-secrets
+      secret:
+        secretName: authentik-oidc-clients
+  volumeMounts:
+    - name: oidc-client-secrets
+      mountPath: /oidc-clients
+      readOnly: true
   env:
     - name: AUTHENTIK_EMAIL__PASSWORD
       valueFrom:

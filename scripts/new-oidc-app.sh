@@ -18,8 +18,12 @@ if [[ $# -ne 7 ]]; then
 fi
 SLUG=$1 NAME=$2 REDIRECT=$3 APP_NS=$4 APP_SECRET=$5 APP_KEY=$6 APP_FILE=$7
 
-[[ $SLUG =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "slug must be lowercase letters, digits and dashes" >&2; exit 1; }
-[[ $REDIRECT =~ ^https:// ]] || { echo "redirect URI must start with https://" >&2; exit 1; }
+[[ $SLUG =~ ^[a-z0-9][a-z0-9-]*$ ]] || {
+  echo "slug must be lowercase letters, digits and dashes" >&2; exit 1
+}
+[[ $REDIRECT =~ ^https:// ]] || {
+  echo "redirect URI must start with https://" >&2; exit 1
+}
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CERT="$REPO/scripts/sealed-secrets-cert.pem"
@@ -28,14 +32,20 @@ CLIENTS="$AK/oidc-clients-sealedsecret.yaml"
 BLUEPRINT="$AK/blueprints/oidc/$SLUG.yaml"
 MARKER="# new-oidc-app.sh: new apps go above this line"
 
-[[ -e $BLUEPRINT ]] && { echo "$BLUEPRINT already exists" >&2; exit 1; }
-grep -q "^    $SLUG:" "$CLIENTS" && { echo "authentik-oidc-clients already has key $SLUG" >&2; exit 1; }
+[[ -e $BLUEPRINT ]] && {
+  echo "$BLUEPRINT already exists" >&2; exit 1
+}
+grep -q "^    $SLUG:" "$CLIENTS" && {
+  echo "authentik-oidc-clients already has key $SLUG" >&2; exit 1
+}
 if [[ -e $APP_FILE ]]; then
   if ! grep -q "^  name: $APP_SECRET$" "$APP_FILE" || ! grep -q "^  namespace: $APP_NS$" "$APP_FILE"; then
     echo "$APP_FILE is not SealedSecret $APP_NS/$APP_SECRET" >&2
     exit 1
   fi
-  grep -q "^    $APP_KEY:" "$APP_FILE" && { echo "$APP_FILE already has key $APP_KEY" >&2; exit 1; }
+  grep -q "^    $APP_KEY:" "$APP_FILE" && {
+    echo "$APP_FILE already has key $APP_KEY" >&2; exit 1
+  }
 fi
 
 SECRET=$(openssl rand -hex 32)

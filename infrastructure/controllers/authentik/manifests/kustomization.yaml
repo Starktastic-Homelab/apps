@@ -61,4 +61,8 @@ configMapGenerator:
       - listmonk.yaml=blueprints/oidc/listmonk.yaml
       - filebrowser.yaml=blueprints/oidc/filebrowser.yaml
       - grafana.yaml=blueprints/oidc/grafana.yaml
+      - excalidash.yaml=blueprints/oidc/excalidash.yaml
+      - karakeep.yaml=blueprints/oidc/karakeep.yaml
+      - shelfmark.yaml=blueprints/oidc/shelfmark.yaml
+      - calibre-web-automated.yaml=blueprints/oidc/calibre-web-automated.yaml
       # new-oidc-app.sh: new apps go above this line

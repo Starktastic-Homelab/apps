@@ -1,0 +1,110 @@
+# Wedding RSVP (github.com/Starktastic-Homelab/wedding-rsvp): one process, public site on 8080 (ingress-chart route,
+# websecure), admin site on 8081 (manifests/ingressroute-admin.yaml, websec-int behind the admin gate).
+# Data: the enrolled database wedding_rsvp on the shared PostgreSQL; the app applies its own migrations at start.
+# Guest names and links live only in the database and in Ben's files, never in git.
+controllers:
+  main:
+    containers:
+      main:
+        image:
+          repository: ghcr.io/starktastic-homelab/wedding-rsvp
+          tag: 0.1.0@sha256:102b4741a9192dddc07d2bd6b39ab753b061af3646d7a1ffb38d5908e7105045
+        env:
+          PGHOST: postgres-postgresql.databases
+          PGPORT: "5432"
+          PGDATABASE: wedding_rsvp
+          PGUSER: wedding_rsvp
+          PGPASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: wedding-rsvp-secret
+                key: db-password
+          PGAPPNAME: wedding-rsvp
+          RSVP_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: wedding-rsvp-secret
+                key: rsvp-secret
+          # source: globals.yaml → global.domains.public
+          RSVP_PUBLIC_BASE_URL: https://wedding.starktastic.net
+          # Replies close here; the form turns read-only. Israel is on +03:00 in May.
+          RSVP_DEADLINE: "2027-05-05T23:59:00+03:00"
+          # Empty until the venue's menu is known: the form then asks no meal. Format, per option:
+          # {"id": "meat", "he": "...", "ru": "...", "en": "..."}
+          RSVP_MEALS: "[]"
+          RSVP_EXPORT_LANGUAGE: ru
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1001
+          runAsGroup: 1001
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 192Mi
+        probes:
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: 8080
+              periodSeconds: 20
+              timeoutSeconds: 5
+              failureThreshold: 30
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /readyz
+                port: 8080
+              periodSeconds: 10
+              timeoutSeconds: 5
+              failureThreshold: 30
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: 8080
+              periodSeconds: 5
+              failureThreshold: 30
+    replicas: 1
+    pod:
+      nodeSelector:
+        node-role.kubernetes.io/worker: "true"
+    initContainers:
+      # Completion gate (templates/postgres-consumer.yaml supplies its command, image and mounts).
+      enrollment:
+        args:
+          - --id
+          - wedding-rsvp
+          - --database
+          - wedding_rsvp
+          - --role
+          - wedding_rsvp
+
+service:
+  main:
+    forceRename: wedding-rsvp
+    controller: main
+    ports:
+      http:
+        port: 8080
+      admin:
+        port: 8081
+
+persistence:
+  config:
+    enabled: false

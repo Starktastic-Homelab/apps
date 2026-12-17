@@ -1344,6 +1344,12 @@ data:
           description: Newsletters & mailing lists
           href: https://listmonk.starktastic.net
           siteMonitor: http://listmonk.operations:9000
+      - Wedding RSVP:
+          id: wedding-rsvp
+          icon: mdi-ring
+          description: Guest replies (personal links only)
+          href: https://wedding.starktastic.net
+          siteMonitor: http://wedding-rsvp.operations:8080/healthz
   bookmarks.yaml: |
     - Links:
       - My Account:

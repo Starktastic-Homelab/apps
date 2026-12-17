@@ -49,3 +49,9 @@ can't sit in a blueprint.
 - Deleting an app: set every entry in its file to `state: absent`, let it apply, then delete the file, its
   kustomization line and its `authentik-oidc-clients` key.
 - Adding a key to `authentik-oidc-clients` changes the mounted Secret, and Reloader restarts the worker.
+- Adopting a UI-made app: its file copies the live provider and application but leaves out `client_id` and
+  `client_secret` (an existing object is updated partially, so both keep their values, and random client IDs stay out
+  of git). Every entry carries `conditions` that `!Find` the object it matches and everything it refers to, so a
+  missing or renamed object fails the import instead of creating a provider or unsetting a field. Its binding stays
+  in `app-access.yaml`. Before each adoption PR, a rolled-back probe applies the file and shows that nothing changes.
+  ByteStash is the pilot.

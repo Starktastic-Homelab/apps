@@ -62,6 +62,12 @@ ports:
     expose:
       default: true
     protocol: TCP
+    transport:
+      respondingTimeouts:
+        # Traefik v3 cuts off a request whose body takes over 60s (its default) to arrive, which breaks large
+        # Immich uploads over slow mobile data (immich-app/immich discussion #8872). 600s is the value in
+        # Immich's reverse proxy guide. Applies to every public host; websec-int keeps the default.
+        readTimeout: 600s
     http:
       # Runs before each router's own middlewares; see manifests/templates/strip-authentik-headers.yaml.
       # The <namespace>-<name> id assumes kubernetesCRD safeNaming stays off (Traefik's default).

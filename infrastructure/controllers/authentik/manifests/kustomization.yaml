@@ -69,4 +69,5 @@ configMapGenerator:
       - mealie.yaml=blueprints/oidc/mealie.yaml
       - immich.yaml=blueprints/oidc/immich.yaml
       - nocturne.yaml=blueprints/oidc/nocturne.yaml
+      - paperless-ngx.yaml=blueprints/oidc/paperless-ngx.yaml
       # new-oidc-app.sh: new apps go above this line

@@ -53,4 +53,5 @@ configMapGenerator:
   - name: authentik-oidc-blueprints
     files:
       - oidc-app-manager.yaml=blueprints/oidc/oidc-app-manager.yaml
+      - bytestash.yaml=blueprints/oidc/bytestash.yaml
       # new-oidc-app.sh: new apps go above this line

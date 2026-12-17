@@ -8,8 +8,8 @@ metadata:
 # "core_default_app_access" is switched off once these apply, so an unbound application denies everyone
 # (ADR 0016).
 # Open on purpose, bound to the "Any account" policy: jellyfin (LDAP, so ldapservice's lookups too),
-# navidrome, calibre-web-automated, shelfmark, karakeep, excalidash, metube. argo-cd is bound in the UI and not
-# managed here; audiobookshelf, immich and mealie are bound in their own blueprints/oidc/<slug>.yaml (ADR 0024).
+# navidrome, calibre-web-automated, shelfmark, karakeep, excalidash, metube. argo-cd, audiobookshelf, immich and
+# mealie are bound in their own blueprints/oidc/<slug>.yaml (ADR 0024).
 # OIDC apps made as blueprints (ADR 0024) carry their own binding in blueprints/oidc/<slug>.yaml, not here.
 # home-assistant admits authentik Admins and home-assistant-users. The blueprint only creates that group;
 # membership is managed in the UI. Household members who use Home Assistant's own login are unaffected.

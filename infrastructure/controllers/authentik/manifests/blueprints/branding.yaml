@@ -24,7 +24,7 @@ entries:
       title: "Signed Out"
 
   - identifiers:
-      slug: default-recovery-flow
+      slug: recovery-flow
     model: authentik_flows.flow
     state: present
     attrs:

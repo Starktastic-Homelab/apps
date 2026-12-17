@@ -68,4 +68,5 @@ configMapGenerator:
       - audiobookshelf.yaml=blueprints/oidc/audiobookshelf.yaml
       - mealie.yaml=blueprints/oidc/mealie.yaml
       - immich.yaml=blueprints/oidc/immich.yaml
+      - nocturne.yaml=blueprints/oidc/nocturne.yaml
       # new-oidc-app.sh: new apps go above this line

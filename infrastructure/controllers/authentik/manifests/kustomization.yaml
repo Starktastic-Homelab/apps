@@ -65,4 +65,7 @@ configMapGenerator:
       - karakeep.yaml=blueprints/oidc/karakeep.yaml
       - shelfmark.yaml=blueprints/oidc/shelfmark.yaml
       - calibre-web-automated.yaml=blueprints/oidc/calibre-web-automated.yaml
+      - audiobookshelf.yaml=blueprints/oidc/audiobookshelf.yaml
+      - mealie.yaml=blueprints/oidc/mealie.yaml
+      - immich.yaml=blueprints/oidc/immich.yaml
       # new-oidc-app.sh: new apps go above this line

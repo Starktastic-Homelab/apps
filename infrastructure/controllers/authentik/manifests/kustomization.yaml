@@ -54,4 +54,11 @@ configMapGenerator:
     files:
       - oidc-app-manager.yaml=blueprints/oidc/oidc-app-manager.yaml
       - bytestash.yaml=blueprints/oidc/bytestash.yaml
+      - autobrr.yaml=blueprints/oidc/autobrr.yaml
+      - cleanuparr.yaml=blueprints/oidc/cleanuparr.yaml
+      - recyclarr.yaml=blueprints/oidc/recyclarr.yaml
+      - qbit-manage.yaml=blueprints/oidc/qbit-manage.yaml
+      - listmonk.yaml=blueprints/oidc/listmonk.yaml
+      - filebrowser.yaml=blueprints/oidc/filebrowser.yaml
+      - grafana.yaml=blueprints/oidc/grafana.yaml
       # new-oidc-app.sh: new apps go above this line

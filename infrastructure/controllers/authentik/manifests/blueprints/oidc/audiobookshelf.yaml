@@ -1,0 +1,100 @@
+version: 1
+metadata:
+  labels:
+    blueprints.goauthentik.io/instantiate: "true"
+  name: OIDC audiobookshelf
+
+# Adopts the UI-made Audiobookshelf provider and application (ADR 0024), rendered from the live objects as read on 2026-12-17.
+# client_id and client_secret are left out on purpose: an existing object is updated with partial=True, so they keep
+# their live values. Every entry applies only if what it matches and refers to already exists (conditions); if anything
+# is missing the provider entry is skipped, the application's !KeyOf fails and the whole import changes nothing.
+# Rename in git only, never in the UI. Access: the bindings below, adopted from the UI (each applies only if that exact
+# binding and its group already exist, so it can never create or widen access).
+
+entries:
+  - model: authentik_providers_oauth2.oauth2provider
+    id: provider
+    identifiers:
+      name: Audiobookshelf
+    state: present
+    conditions:
+      - !Find [authentik_providers_oauth2.oauth2provider, [name, Audiobookshelf]]
+      - !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      - !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      - !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+      - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+      - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+    attrs:
+      authentication_flow: null
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+      client_type: confidential
+      grant_types:
+        - authorization_code
+        - hybrid
+        - implicit
+        - client_credentials
+        - password
+        - urn:ietf:params:oauth:grant-type:device_code
+        - refresh_token
+      access_code_validity: minutes=1
+      access_token_validity: minutes=5
+      refresh_token_validity: days=30
+      refresh_token_threshold: hours=1
+      refresh_token_revoke_family_on_reuse: false
+      refresh_token_reuse_grace_period: seconds=30
+      include_claims_in_id_token: true
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      encryption_key: null
+      redirect_uris:
+        - matching_mode: strict
+          url: https://audiobooks.benplus.app/auth/openid/callback
+          redirect_uri_type: authorization
+        - matching_mode: strict
+          url: https://audiobooks.benplus.app/auth/openid/mobile-redirect
+          redirect_uri_type: authorization
+      logout_uri: ""
+      logout_method: backchannel
+      sub_mode: hashed_user_id
+      issuer_mode: per_provider
+      jwt_federation_sources: []
+      jwt_federation_providers: []
+
+  - model: authentik_core.application
+    id: application
+    identifiers:
+      slug: audiobookshelf
+    state: present
+    conditions:
+      - !Find [authentik_core.application, [slug, audiobookshelf]]
+    attrs:
+      name: Audiobookshelf
+      provider: !KeyOf provider
+      group: ""
+      meta_launch_url: ""
+      meta_description: ""
+      meta_publisher: ""
+      open_in_new_tab: false
+      policy_engine_mode: any
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf application
+      group: !Find [authentik_core.group, [name, audiobookshelf-users]]
+      order: 0
+    state: present
+    conditions:
+      - !Find [authentik_core.group, [name, audiobookshelf-users]]
+      - !Find
+        - authentik_policies.policybinding
+        - [target, !Find [authentik_core.application, [slug, audiobookshelf]]]
+        - [group, !Find [authentik_core.group, [name, audiobookshelf-users]]]
+        - [order, 0]
+    attrs:
+      enabled: true
+      negate: false

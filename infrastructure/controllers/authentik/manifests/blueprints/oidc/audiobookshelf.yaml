@@ -90,12 +90,11 @@ entries:
     state: present
     conditions:
       - !Find [authentik_core.group, [name, audiobookshelf-users]]
-      - !Find [
-          authentik_policies.policybinding,
-          [target, !Find [authentik_core.application, [slug, audiobookshelf]]],
-          [group, !Find [authentik_core.group, [name, audiobookshelf-users]]],
-          [order, 0]
-        ]
+      - !Find
+        - authentik_policies.policybinding
+        - [target, !Find [authentik_core.application, [slug, audiobookshelf]]]
+        - [group, !Find [authentik_core.group, [name, audiobookshelf-users]]]
+        - [order, 0]
     attrs:
       enabled: true
       negate: false

@@ -1,0 +1,26 @@
+# The RSVP admin site (answers, guest import, CSV export) listens on its own port, 8081, which the public route never
+# reaches. Only this internal route, behind the ADR 0014 admin gate, leads to it.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: wedding-rsvp-admin
+  namespace: operations
+spec:
+  entryPoints:
+    - websec-int
+  routes:
+    # source: globals.yaml → global.domains.internal
+    - match: Host(`wedding-admin.internal.starktastic.net`)
+      kind: Rule
+      services:
+        - name: wedding-rsvp
+          port: 8081
+      middlewares:
+        - name: rate-limit-strong
+          namespace: traefik-system
+        - name: authentik-internal-gate
+          namespace: authentik
+  tls:
+    store:
+      name: default
+      namespace: traefik-system

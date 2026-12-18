@@ -13,17 +13,11 @@ ArgoCD with a root app watching `bootstrap/`); the system overview is `../CLAUDE
 - Every Application has `prune: true` plus the resources finalizer: deleting or renaming an app dir, or
   changing its `name`, deletes its resources; deleting an ApplicationSet file cascades to all its apps.
   Storage objects survive only through their `Prune=false,Delete=false` sync-option annotations.
-- Renovate merges its own PRs, and each merge is a deploy. It merges only in the `renovate.json` windows
-  (Asia/Jerusalem): leaf apps 23:00-06:00 Sunday night to Friday morning; platform (`infrastructure/`, `bootstrap/`,
-  kube-prometheus-stack, loki, alloy, tempo, alertmanager-ntfy, ntfy) Sunday-Thursday 18:00-21:00. Docker Hub images
-  and charts soak 3 days; ghcr/lscr/quay releases can't be dated, so only their patch and digest updates merge
-  themselves. Platform minors, every major (GitHub Actions aside: that group auto-merges every update type after
-  7 days) and the apps with a manual rule (Home Assistant, immich, zigbee2mqtt, ha-mcp, qbittorrent, postgres pod,
-  authentik, intel, democratic-csi, ...) wait for a person. A branch merges itself only if every file in it allows
-  it, so the python image group (guard pins in those apps too) stays manual.
-- Renovate freeze switch: maintenance that overlaps a merge window first merges a PR appending, as the last
-  packageRule, `{"description": "FREEZE <date>: no auto-merge until <event>. Last rule, so it wins. Revert after.",
-  "matchPackageNames": ["*"], "automerge": false}`, and reverts it afterwards (the #1879 pattern).
+- Renovate never merges: every PR, Renovate's included, waits for a person, and each merge is a deploy. There is
+  no release-age soak (no `renovate/stability-days` check), so read the release notes before merging. Platform
+  bumps (`infrastructure/`, `bootstrap/`, kube-prometheus-stack, loki, alloy, tempo, alertmanager-ntfy, ntfy) restart
+  something many apps depend on: merge them when someone can watch the rollout. The per-app `automerge: false`
+  rules in `renovate.json` stay as holds.
 - `format.yaml` pushes commits to PR branches; pull before pushing.
 
 ## Commands

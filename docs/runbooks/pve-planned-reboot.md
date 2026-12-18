@@ -42,10 +42,7 @@ Read-only, at T-30 min (`f2rows.py gate`, saved as `pre.txt`, plus the `rows-pre
 
 1. **The slot** (Ben). Compute it in UTC, then convert:
    - outside every backup window (step 2);
-   - Monday to Friday, the start at hh:12-hh:30 Asia/Jerusalem, between 07:12 and 20:30. Renovate merges itself
-     in its `renovate.json` windows: leaf apps 23:00-06:00 Sunday night to Friday morning, platform patches
-     Sunday-Thursday 18:00-21:00. A slot that overlaps a window first merges the freeze PR (apps `CLAUDE.md`).
-     Its required checks need no self-hosted runner;
+   - Monday to Friday, the start at hh:12-hh:30 Asia/Jerusalem, between 07:12 and 20:30;
    - never in the 09, 15 or 21 hours, nor in the hour that holds 10:05 UTC (`storage-expiry.yml`: 12 IST in winter,
      13 in summer). The reboot then spans no `:00` (the hourly health fails until `usbbk-import` is done) and no
      TrueNAS `:30` run;
@@ -70,9 +67,6 @@ Read-only, at T-30 min (`f2rows.py gate`, saved as `pre.txt`, plus the `rows-pre
 3. `[W]` `gh run list --status in_progress` and `--status queued` in all five repos: empty (F2: one stale apps
    "Validate manifests" run from 2026-08-06 shows queued or in progress; it is a zombie). The newest `storage.yml` run
    has completed.
-   apps: the freeze PR is on main if the slot overlaps a Renovate window, and
-   `gh pr list -R Starktastic-Homelab/apps --author app/renovate --state merged --search "merged:>=<T-1h UTC>"` is
-   empty. (Renovate merges itself, so `autoMergeRequest` is always null and cannot show it.)
 4. `[R]` the maintenance lock is `FREE`: `/var/lib/homelab-maintenance/operation.json` does not exist.
    `pgrep -c -x Runner.Worker` is 0 and `pgrep -c -x Runner.Listener` is 1.
 5. `[P]` startup, for every guest in `qm list`: `qm config <vmid> | grep -E "^(startup|onboot):"`:

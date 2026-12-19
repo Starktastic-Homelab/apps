@@ -1,0 +1,124 @@
+controllers:
+  main:
+    # One pod: the rate limits live in memory.
+    replicas: 1
+    strategy: Recreate
+    pod:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+    containers:
+      main:
+        image:
+          repository: python
+          digest: sha256:d7b6a37ac99f6b70421289ab39653d5afa3442dbf8da38fe9da1faed005561d8
+        # -I ignores PYTHONUNBUFFERED, so -u keeps logs flowing.
+        command: [python3, -I, -B, -u, /app/relay.py]
+        env:
+          NOCTURNE_URL: http://nocturne.health:8080
+          IMMICH_URL: http://immich-main.media:2283/api
+          # The Meals album, owned by the Immich user meals and shared with Ben as viewer (made 2026-12-15).
+          IMMICH_ALBUM_ID: 73850e50-28d4-47b6-850c-cd2cdb0d70a8
+          CONNECTOR_SOURCE: claude-meals
+          RATE_PER_MINUTE: "6"
+          RATE_PER_HOUR: "30"
+          BAD_AUTH_PER_HOUR: "10"
+        envFrom:
+          # RELAY_TOKEN (the x-api-key callers send), NOCTURNE_TOKEN (direct grant meal-logging:
+          # treatments.readwrite + food.readwrite, 24-hour reads) and IMMICH_API_KEY (user meals:
+          # asset.upload, album.read, albumAsset.create).
+          - secretRef:
+              name: meal-relay-secret
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+              - ALL
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            # A 16 MiB body is held twice while it is parsed and forwarded.
+            memory: 192Mi
+        probes:
+          liveness: &probe
+            enabled: true
+            type: HTTP
+            path: /healthz
+            port: 8080
+          readiness: *probe
+          startup: *probe
+
+  cloudflared:
+    # The tunnel's only route is http://meal-relay.health:8080 (set on the tunnel in Cloudflare), and its
+    # NetworkPolicy lets it reach nothing else in the cluster.
+    replicas: 1
+    strategy: RollingUpdate
+    pod:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+    containers:
+      main:
+        image:
+          repository: cloudflare/cloudflared
+          tag: 2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+        args: [tunnel, --no-autoupdate, --metrics, "0.0.0.0:2000", run]
+        env:
+          TUNNEL_TOKEN:
+            valueFrom:
+              secretKeyRef:
+                name: meal-relay-tunnel
+                key: TUNNEL_TOKEN
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+              - ALL
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
+        probes:
+          liveness: &tunnel-probe
+            enabled: true
+            type: HTTP
+            path: /ready
+            port: 2000
+          readiness: *tunnel-probe
+          startup: *tunnel-probe
+
+service:
+  main:
+    # One Service; without the rename it would be meal-relay-main, and the tunnel's route names meal-relay.
+    forceRename: meal-relay
+    controller: main
+    ports:
+      http:
+        port: 8080
+
+persistence:
+  config:
+    enabled: false
+  relay:
+    type: configMap
+    name: meal-relay
+    defaultMode: 292
+    advancedMounts:
+      main:
+        main:
+          - path: /app
+            readOnly: true

@@ -1,0 +1,6 @@
+name: meal-relay
+namespace: health
+deployPhase: services
+# No ingress block: nothing on Traefik. The only way in is the Cloudflare Tunnel run by the cloudflared controller,
+# behind a Cloudflare Access service token, plus the relay's own token (ADR 0025).
+manifests: true

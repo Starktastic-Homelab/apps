@@ -8,7 +8,7 @@ controllers:
       main:
         image:
           repository: ghcr.io/starktastic-homelab/wedding-rsvp
-          tag: 0.1.0@sha256:102b4741a9192dddc07d2bd6b39ab753b061af3646d7a1ffb38d5908e7105045
+          tag: 0.1.1@sha256:310cc2a9d459086a44624911ab1c497379d1b7f87e6f983c46cc6a462a46dfe0
         env:
           PGHOST: postgres-postgresql.databases
           PGPORT: "5432"

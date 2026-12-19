@@ -151,6 +151,15 @@ File Transformation needs a different binary despite the unchanged version
 number; load it before enabling Intro Skipper's optional web enhancements.
 The Intro Skipper feed selects its manifest using Jellyfin's server version.
 
+Production has moved on since: Jellyfin's daily plugin updater installed File
+Transformation 3.0.3.0 on 2026-10-29 and Intro Skipper 12.0.8.0 on 2026-11-23.
+Since 2026-12-19, automatic updates are off for these two third-party plugins
+(Ben's decision), so check a release before installing it by hand. The official
+plugins still update themselves from the Jellyfin repository. Jellyfin 12.4 has
+no dashboard or API switch for this: it is `"autoUpdate"` in each plugin's
+`meta.json` under `/config/data/plugins/` on `jellyfin-iscsi`, read at startup.
+A new version gets a new folder, so set the flag again after an upgrade.
+
 Check local and LDAP administrator access, ordinary-user library restrictions,
 full-scan results, direct play, forced VA-API transcoding, HDR tone mapping,
 subtitles, seeking, and the clients actually used. Record peak memory, not just

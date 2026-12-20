@@ -11,8 +11,10 @@ custom connector. Its one tool, `log_meal`, writes one Nocturne connector food e
   carbs_high   required  whole grams, the high end of the estimate
   consumed_at  optional  ISO 8601 with an offset, within the last 48 hours; default now
   meal_name    optional  short label, up to 50 characters; default "Meal"
-The entry's carbs are 0 and the estimate is text only, so it never counts toward carbs on board. Nocturne's meal
-matching pairs entries with pump carb entries only within 10 g or 20%, so these stay standalone food logs.
+The entry's carbs are the midpoint of the estimate, with the range in its serving text. A connector food entry never
+adds to carbs on board: Nocturne only suggests it as a match for a pump carb entry within its window and tolerances,
+and accepting the match adds the food as a breakdown line under that entry without changing its grams. A timeline
+note with the same id makes the meal visible on the chart at once; both writes upsert on the id.
 
 POST /v1/photos (token PHOTO_TOKEN in `x-api-key`), multipart/form-data, for an iOS Shortcut:
   photo        required  one JPEG, PNG, HEIC or WebP file, up to 15 MiB
@@ -53,7 +55,7 @@ FUTURE_SKEW = timedelta(minutes=15)
 ENTRY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,99}$")
 UPSTREAM_TIMEOUT = 30
 MCP_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
-SERVER_INFO = {"name": "meal-relay", "version": "2.0.0"}
+SERVER_INFO = {"name": "meal-relay", "version": "2.1.0"}
 PHOTO_TYPES = (
     (b"\xff\xd8\xff", "image/jpeg", "jpg"),
     (b"\x89PNG\r\n\x1a\n", "image/png", "png"),
@@ -63,8 +65,9 @@ LOG_MEAL_TOOL = {
     "name": "log_meal",
     "title": "Log a meal",
     "description": (
-        "Write one meal to Nocturne as a food entry, for the record only: carbs are stored as 0 and the estimate as "
-        "text, so it never counts toward carbs on board. Call it once when Ben taps 'Eating it'. Use one fixed "
+        "Write one meal to Nocturne as a food entry plus a timeline note, for the record only: it never adds to "
+        "carbs on board, and Nocturne may suggest it as a match for the pump's carb entry. Call it once when Ben "
+        "taps 'Eating it'. Use one fixed "
         "entry_id per meal; calling again with the same entry_id updates that meal instead of adding one. "
         "Write-only: it returns ok or an error, never data."
     ),
@@ -272,6 +275,29 @@ def iso(dt):
     return dt.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def midpoint(meal):
+    """The middle of the estimate: whole grams when it is whole, else half grams."""
+    total = meal["low"] + meal["high"]
+    return total // 2 if total % 2 == 0 else total / 2
+
+
+def note_text(meal):
+    return f"{meal['meal_name']}: {meal['description']} (Claude estimate {meal['low']}-{meal['high']} g carbs)"
+
+
+def nocturne_note(meal, source):
+    """The body for POST /api/v4/observations/notes; it upserts on (dataSource, syncIdentifier)."""
+    return {
+        "timestamp": iso(meal["consumed_at"]),
+        "dataSource": source,
+        "syncIdentifier": meal["entry_id"],
+        "app": "meal-relay",
+        "eventType": "Note",
+        "text": note_text(meal),
+        "isAnnouncement": False,
+    }
+
+
 def nocturne_import(meal, source, now):
     """The one-element body for POST /api/v4/connector-food-entries/import."""
     return [
@@ -283,18 +309,19 @@ def nocturne_import(meal, source, now):
             "loggedAt": iso(now),
             "mealName": meal["meal_name"],
             # Never counted: the estimate is text only (servingDescription, at most 100 characters).
-            "carbs": 0,
+            # A food entry never adds to carbs on board; the midpoint only lets Nocturne suggest a match.
+            "carbs": midpoint(meal),
             "protein": 0,
             "fat": 0,
             "energy": 0,
             "servings": 1,
-            "servingDescription": f"Claude estimate {meal['low']}-{meal['high']} g carbs, not counted",
+            "servingDescription": f"Claude estimate {meal['low']}-{meal['high']} g carbs",
             "isTimeInferred": False,
             # The description lives on the linked food: the entry's own text columns are 50 and 100 characters.
             "food": {
                 "externalId": meal["entry_id"],
                 "name": meal["description"],
-                "carbs": 0,
+                "carbs": midpoint(meal),
                 "protein": 0,
                 "fat": 0,
                 "energy": 0,
@@ -352,6 +379,15 @@ class Upstreams:
         # The import skips an entry it can't key instead of failing, so an empty answer is a failure.
         if not isinstance(result, list) or len(result) != 1:
             raise UpstreamError("nocturne stored no entry")
+        _, note = self._call(
+            "nocturne notes",
+            "POST",
+            f"{self.nocturne_url}/api/v4/observations/notes",
+            {"Authorization": f"Bearer {self.nocturne_token}", "Content-Type": "application/json"},
+            json.dumps(nocturne_note(meal, self.source)).encode(),
+        )
+        if not isinstance(note, dict) or not note.get("id"):
+            raise UpstreamError("nocturne stored no note")
 
     def upload_photo(self, photo):
         """'uploaded' or 'duplicate'."""
@@ -512,7 +548,10 @@ class Relay:
             except UpstreamError as e:
                 text = f"Not logged: {e}. Retrying with the same entry_id is safe."
                 return 200, rpc_result(rid, tool_result(text, False, meal["entry_id"]))
-        text = f"Logged {meal['entry_id']}: {meal['meal_name']}, estimate {meal['low']}-{meal['high']} g (not counted)."
+        text = (
+            f"Logged {meal['entry_id']}: {meal['meal_name']}, estimate {meal['low']}-{meal['high']} g, "
+            "with a timeline note (not added to carbs on board)."
+        )
         return 200, rpc_result(rid, tool_result(text, True, meal["entry_id"]))
 
 

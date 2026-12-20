@@ -258,15 +258,30 @@ class PhotoTests(Base):
 
 
 class PayloadTests(unittest.TestCase):
-    def test_nocturne_import_never_counts_carbs(self):
+    def test_nocturne_import_carries_the_midpoint(self):
         meal = relay.parse_meal(dict(MEAL, meal_name="Lunch"), NOW)
         [entry] = relay.nocturne_import(meal, "claude-meals", NOW)
-        self.assertEqual((entry["carbs"], entry["food"]["carbs"]), (0, 0))
+        self.assertEqual((entry["carbs"], entry["food"]["carbs"]), (70, 70))
+        self.assertEqual(entry["servingDescription"], "Claude estimate 60-80 g carbs")
         self.assertEqual(entry["externalEntryId"], MEAL["entry_id"])
         self.assertEqual(entry["food"]["name"], MEAL["description"])
         self.assertIn("60-80 g", entry["servingDescription"])
         self.assertLessEqual(len(entry["servingDescription"]), 100)
         self.assertEqual(entry["consumedAt"], "2026-12-20T12:00:00Z")
+
+    def test_midpoint(self):
+        for low, high, mid in ((24, 34, 29), (45, 60, 52.5), (0, 0, 0), (10, 10, 10)):
+            with self.subTest(low=low, high=high):
+                self.assertEqual(relay.midpoint({"low": low, "high": high}), mid)
+        self.assertIsInstance(relay.midpoint({"low": 24, "high": 34}), int)
+
+    def test_note(self):
+        meal = relay.parse_meal(dict(MEAL, meal_name="Lunch", consumed_at="2026-12-20T13:30:00+02:00"), NOW)
+        note = relay.nocturne_note(meal, "claude-meals")
+        self.assertEqual(note["timestamp"], "2026-12-20T11:30:00Z")
+        self.assertEqual((note["dataSource"], note["syncIdentifier"]), ("claude-meals", MEAL["entry_id"]))
+        self.assertEqual(note["text"], "Lunch: Shakshuka with two pita (Claude estimate 60-80 g carbs)")
+        self.assertFalse(note["isAnnouncement"])
 
     def test_photo_types(self):
         self.assertEqual(relay.photo_type(b"\x89PNG\r\n\x1a\nxx"), ("image/png", "png"))
@@ -345,13 +360,25 @@ class UpstreamsTests(unittest.TestCase):
 
         return open_
 
-    def test_write_entry_request(self):
-        up = relay.Upstreams(ENV, self.opener([(200, [{"id": "x"}])]))
+    def test_write_entry_requests(self):
+        up = relay.Upstreams(ENV, self.opener([(200, [{"id": "x"}]), (201, {"id": "n1"})]))
         up.write_entry(relay.parse_meal(MEAL, NOW), NOW)
-        req = self.requests[0]
-        self.assertEqual(req.full_url, "http://nocturne.health:8080/api/v4/connector-food-entries/import")
-        self.assertEqual(req.get_header("Authorization"), "Bearer noc_secret")
-        self.assertEqual(json.loads(req.data)[0]["connectorSource"], "claude-meals")
+        entry, note = self.requests
+        self.assertEqual(entry.full_url, "http://nocturne.health:8080/api/v4/connector-food-entries/import")
+        self.assertEqual(entry.get_header("Authorization"), "Bearer noc_secret")
+        self.assertEqual(json.loads(entry.data)[0]["connectorSource"], "claude-meals")
+        self.assertEqual(note.full_url, "http://nocturne.health:8080/api/v4/observations/notes")
+        self.assertEqual(note.get_header("Authorization"), "Bearer noc_secret")
+        self.assertEqual(json.loads(note.data)["syncIdentifier"], MEAL["entry_id"])
+
+    def test_note_failure_fails_the_call(self):
+        up = relay.Upstreams(ENV, self.opener([(200, [{"id": "x"}]), (403, None)]))
+        with self.assertRaises(relay.UpstreamError) as ctx:
+            up.write_entry(relay.parse_meal(MEAL, NOW), NOW)
+        self.assertEqual(str(ctx.exception), "nocturne notes returned 403")
+        up = relay.Upstreams(ENV, self.opener([(200, [{"id": "x"}]), (200, None)]))
+        with self.assertRaises(relay.UpstreamError):
+            up.write_entry(relay.parse_meal(MEAL, NOW), NOW)
 
     def test_write_entry_empty_answer_fails(self):
         up = relay.Upstreams(ENV, self.opener([(200, [])]))

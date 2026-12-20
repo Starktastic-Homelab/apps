@@ -1,25 +1,27 @@
-"""Write-only meal relay: one food entry to Nocturne and, optionally, one photo to Immich.
+"""Write-only meal relay: food entries into Nocturne, meal photos into Immich (ADR 0025).
 
-Claude's code sandbox in the Duet diabetes channel calls it through a Cloudflare Tunnel, behind a Cloudflare Access
-service token at the edge (ADR 0025). This server checks its own token in `x-api-key` and never reads the
-`Authorization` header, which carries the Access token.
+Two doors, each with its own token, behind a Cloudflare Tunnel and a Cloudflare Access service token at the edge.
+The relay never reads the `Authorization` header, which carries the Access token.
 
-POST /v1/meals, multipart/form-data:
+POST /mcp (token MCP_TOKEN in `x-api-key`): an MCP server (Streamable HTTP, JSON answers, stateless) for a claude.ai
+custom connector. Its one tool, `log_meal`, writes one Nocturne connector food entry:
   entry_id     required  fixed id from the caller; a retry with the same id updates the entry, never duplicates it
   description  required  what was eaten, up to 500 characters
   carbs_low    required  whole grams, the low end of the estimate
   carbs_high   required  whole grams, the high end of the estimate
   consumed_at  optional  ISO 8601 with an offset, within the last 48 hours; default now
   meal_name    optional  short label, up to 50 characters; default "Meal"
-  photo        optional  one JPEG, PNG, HEIC or WebP file, up to 15 MiB
+The entry's carbs are 0 and the estimate is text only, so it never counts toward carbs on board. Nocturne's meal
+matching pairs entries with pump carb entries only within 10 g or 20%, so these stay standalone food logs.
 
-The entry is a Nocturne connector food entry with carbs 0 (the estimate goes in the text only), so it never counts
-toward carbs on board. Meal matching pairs entries with pump carb entries only within 10 g or 20%, so a carbs-0 entry
-stays a standalone food log and raises no match notification. The photo is uploaded as the Immich
-user `meals` and added to its Meals album, which is shared with Ben, so it never lands in his own library.
+POST /v1/photos (token PHOTO_TOKEN in `x-api-key`), multipart/form-data, for an iOS Shortcut:
+  photo        required  one JPEG, PNG, HEIC or WebP file, up to 15 MiB
+  taken_at     optional  ISO 8601 with an offset, within the last 7 days; default now
+The photo is uploaded as the Immich user `meals` and added to its Meals album, which is shared with Ben, so it never
+lands in his own library. Immich dedupes by checksum, so a retry re-adds the same asset.
 
-It answers ok/error and the entry id only, never upstream data: there is no read endpoint. GET /healthz is for the
-kubelet probes. Standard library only: it runs from a ConfigMap on the stock python image.
+Answers carry ok/error and the entry id only, never upstream data: there is no read route or read tool.
+GET /healthz is for the kubelet probes. Standard library only: it runs from a ConfigMap on the stock python image.
 """
 
 import email.parser
@@ -39,18 +41,78 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BODY = 16 * 1024 * 1024
+MAX_MCP_BODY = 64 * 1024
 MAX_PHOTO = 15 * 1024 * 1024
 MAX_DESCRIPTION = 500  # Nocturne Food.Name
 MAX_MEAL_NAME = 50  # Nocturne ConnectorFoodEntry.MealName
 MAX_CARBS = 400
-PAST_WINDOW = timedelta(hours=48)
+MEAL_WINDOW = timedelta(hours=48)
+PHOTO_WINDOW = timedelta(days=7)
 FUTURE_SKEW = timedelta(minutes=15)
 ENTRY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,99}$")
 UPSTREAM_TIMEOUT = 30
+MCP_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
+SERVER_INFO = {"name": "meal-relay", "version": "2.0.0"}
 PHOTO_TYPES = (
     (b"\xff\xd8\xff", "image/jpeg", "jpg"),
     (b"\x89PNG\r\n\x1a\n", "image/png", "png"),
 )
+
+LOG_MEAL_TOOL = {
+    "name": "log_meal",
+    "title": "Log a meal",
+    "description": (
+        "Write one meal to Nocturne as a food entry, for the record only: carbs are stored as 0 and the estimate as "
+        "text, so it never counts toward carbs on board. Call it once when Ben taps 'Eating it'. Use one fixed "
+        "entry_id per meal; calling again with the same entry_id updates that meal instead of adding one. "
+        "Write-only: it returns ok or an error, never data."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "entry_id": {
+                "type": "string",
+                "pattern": ENTRY_ID.pattern,
+                "description": "Fixed id for this meal, e.g. meal-20261220T1203-shakshuka. Reuse it to correct the meal.",
+            },
+            "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": MAX_DESCRIPTION,
+                "description": "What was eaten, with portions.",
+            },
+            "carbs_low": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": MAX_CARBS,
+                "description": "Low end of the carb estimate, grams.",
+            },
+            "carbs_high": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": MAX_CARBS,
+                "description": "High end of the carb estimate, grams.",
+            },
+            "consumed_at": {
+                "type": "string",
+                "description": "When it was eaten, ISO 8601 with a UTC offset, within the last 48 hours. Default: now.",
+            },
+            "meal_name": {
+                "type": "string",
+                "maxLength": MAX_MEAL_NAME,
+                "description": "Short label such as Breakfast, Lunch, Dinner or Snack. Default: Meal.",
+            },
+        },
+        "required": ["entry_id", "description", "carbs_low", "carbs_high"],
+        "additionalProperties": False,
+    },
+    "annotations": {
+        "readOnlyHint": False,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+}
 
 
 def photo_type(data):
@@ -94,6 +156,56 @@ class Window:
             return True
 
 
+def parse_time(value, name, now, window):
+    try:
+        when = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise Rejected(400, f"{name} must be ISO 8601") from None
+    if when.tzinfo is None:
+        raise Rejected(400, f"{name} needs a UTC offset")
+    if not now - window <= when <= now + FUTURE_SKEW:
+        raise Rejected(400, f"{name} must be within the last {int(window.total_seconds() // 3600)} hours")
+    return when.astimezone(timezone.utc)
+
+
+def parse_meal(args, now):
+    """The validated tool arguments as a dict. Raises Rejected(400) with the first problem found."""
+    if not isinstance(args, dict):
+        raise Rejected(400, "arguments must be an object")
+    unknown = set(args) - set(LOG_MEAL_TOOL["inputSchema"]["properties"])
+    if unknown:
+        raise Rejected(400, "unknown argument: " + ", ".join(sorted(unknown)))
+    entry_id = args.get("entry_id")
+    if not isinstance(entry_id, str) or not ENTRY_ID.match(entry_id):
+        raise Rejected(400, "entry_id must be 8-100 characters of letters, digits and . _ : -")
+    description = args.get("description")
+    description = " ".join(description.split()) if isinstance(description, str) else ""
+    if not description or len(description) > MAX_DESCRIPTION:
+        raise Rejected(400, f"description must be 1-{MAX_DESCRIPTION} characters")
+    low, high = args.get("carbs_low"), args.get("carbs_high")
+    if not all(isinstance(v, int) and not isinstance(v, bool) for v in (low, high)):
+        raise Rejected(400, "carbs_low and carbs_high must be whole grams")
+    if not 0 <= low <= high <= MAX_CARBS:
+        raise Rejected(400, f"need 0 <= carbs_low <= carbs_high <= {MAX_CARBS}")
+    consumed = now
+    if args.get("consumed_at") is not None:
+        if not isinstance(args["consumed_at"], str):
+            raise Rejected(400, "consumed_at must be ISO 8601")
+        consumed = parse_time(args["consumed_at"], "consumed_at", now, MEAL_WINDOW)
+    meal_name = args.get("meal_name")
+    meal_name = (" ".join(meal_name.split()) if isinstance(meal_name, str) else "") or "Meal"
+    if len(meal_name) > MAX_MEAL_NAME:
+        raise Rejected(400, f"meal_name must be at most {MAX_MEAL_NAME} characters")
+    return {
+        "entry_id": entry_id,
+        "description": description,
+        "low": low,
+        "high": high,
+        "consumed_at": consumed.astimezone(timezone.utc),
+        "meal_name": meal_name,
+    }
+
+
 def parse_multipart(content_type, body):
     """{name: str} fields and {name: (filename, bytes)} files. Raises Rejected on a malformed body."""
     if not content_type.lower().startswith("multipart/form-data") or "boundary=" not in content_type:
@@ -118,57 +230,23 @@ def parse_multipart(content_type, body):
     return fields, files
 
 
-def parse_meal(fields, files, now):
-    """The validated meal as a dict. Raises Rejected with the first problem found."""
-    unknown = set(fields) - {"entry_id", "description", "carbs_low", "carbs_high", "consumed_at", "meal_name"}
-    unknown |= set(files) - {"photo"}
+def parse_photo(fields, files, now):
+    """The validated photo upload as a dict. Raises Rejected with the first problem found."""
+    unknown = (set(fields) - {"taken_at"}) | (set(files) - {"photo"})
     if unknown:
         raise Rejected(400, "unknown field: " + ", ".join(sorted(unknown)))
-    entry_id = fields.get("entry_id", "")
-    if not ENTRY_ID.match(entry_id):
-        raise Rejected(400, "entry_id must be 8-100 characters of letters, digits and . _ : -")
-    description = " ".join(fields.get("description", "").split())
-    if not description or len(description) > MAX_DESCRIPTION:
-        raise Rejected(400, f"description must be 1-{MAX_DESCRIPTION} characters")
-    try:
-        low, high = int(fields.get("carbs_low", "")), int(fields.get("carbs_high", ""))
-    except ValueError:
-        raise Rejected(400, "carbs_low and carbs_high must be whole grams") from None
-    if not 0 <= low <= high <= MAX_CARBS:
-        raise Rejected(400, f"need 0 <= carbs_low <= carbs_high <= {MAX_CARBS}")
-    consumed = now
-    if fields.get("consumed_at"):
-        try:
-            consumed = datetime.fromisoformat(fields["consumed_at"].replace("Z", "+00:00"))
-        except ValueError:
-            raise Rejected(400, "consumed_at must be ISO 8601") from None
-        if consumed.tzinfo is None:
-            raise Rejected(400, "consumed_at needs a UTC offset")
-        if not now - PAST_WINDOW <= consumed <= now + FUTURE_SKEW:
-            raise Rejected(400, "consumed_at must be within the last 48 hours")
-    meal_name = " ".join(fields.get("meal_name", "").split()) or "Meal"
-    if len(meal_name) > MAX_MEAL_NAME:
-        raise Rejected(400, f"meal_name must be at most {MAX_MEAL_NAME} characters")
-    photo = None
-    if "photo" in files:
-        data = files["photo"][1]
-        if not data:
-            raise Rejected(400, "photo is empty")
-        if len(data) > MAX_PHOTO:
-            raise Rejected(413, "photo is over 15 MiB")
-        kind = photo_type(data)
-        if kind is None:
-            raise Rejected(415, "photo must be JPEG, PNG, HEIC or WebP")
-        photo = {"data": data, "type": kind[0], "ext": kind[1]}
-    return {
-        "entry_id": entry_id,
-        "description": description,
-        "low": low,
-        "high": high,
-        "consumed_at": consumed.astimezone(timezone.utc),
-        "meal_name": meal_name,
-        "photo": photo,
-    }
+    if "photo" not in files:
+        raise Rejected(400, "photo is required")
+    data = files["photo"][1]
+    if not data:
+        raise Rejected(400, "photo is empty")
+    if len(data) > MAX_PHOTO:
+        raise Rejected(413, "photo is over 15 MiB")
+    kind = photo_type(data)
+    if kind is None:
+        raise Rejected(415, "photo must be JPEG, PNG, HEIC or WebP")
+    taken = parse_time(fields["taken_at"], "taken_at", now, PHOTO_WINDOW) if fields.get("taken_at") else now
+    return {"data": data, "type": kind[0], "ext": kind[1], "taken_at": taken.astimezone(timezone.utc)}
 
 
 def iso(dt):
@@ -212,9 +290,7 @@ def multipart_body(fields, file_field, filename, ctype, data):
     boundary = "meal-relay-" + secrets.token_hex(16)
     out = []
     for name, value in fields.items():
-        out.append(
-            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
-        )
+        out.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
     out.append(
         f'--{boundary}\r\nContent-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
         f"Content-Type: {ctype}\r\n\r\n".encode()
@@ -258,23 +334,19 @@ class Upstreams:
         if not isinstance(result, list) or len(result) != 1:
             raise UpstreamError("nocturne stored no entry")
 
-    def upload_photo(self, meal):
-        """'uploaded' or 'duplicate'. Immich dedupes by checksum, so a retry re-adds the same asset."""
-        photo = meal["photo"]
-        when = iso(meal["consumed_at"])
+    def upload_photo(self, photo):
+        """'uploaded' or 'duplicate'."""
+        when = iso(photo["taken_at"])
+        name = f"meal-{photo['taken_at'].strftime('%Y%m%dT%H%M%SZ')}.{photo['ext']}"
         body, ctype = multipart_body(
-            {"fileCreatedAt": when, "fileModifiedAt": when, "filename": f"meal-{meal['entry_id']}.{photo['ext']}"},
+            {"fileCreatedAt": when, "fileModifiedAt": when, "filename": name},
             "assetData",
-            f"meal-{meal['entry_id']}.{photo['ext']}",
+            name,
             photo["type"],
             photo["data"],
         )
         status, asset = self._call(
-            "immich",
-            "POST",
-            f"{self.immich_url}/assets",
-            {"x-api-key": self.immich_key, "Content-Type": ctype},
-            body,
+            "immich", "POST", f"{self.immich_url}/assets", {"x-api-key": self.immich_key, "Content-Type": ctype}, body
         )
         if not isinstance(asset, dict) or not asset.get("id"):
             raise UpstreamError("immich returned no asset id")
@@ -291,36 +363,58 @@ class Upstreams:
         return "duplicate" if status == 200 else "uploaded"
 
 
+def rpc_error(rid, code, message):
+    return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
+
+
+def rpc_result(rid, result):
+    return {"jsonrpc": "2.0", "id": rid, "result": result}
+
+
+def tool_result(text, ok, entry_id=None):
+    return {
+        "content": [{"type": "text", "text": text}],
+        "structuredContent": {"ok": ok, **({"entry_id": entry_id} if entry_id else {})},
+        "isError": not ok,
+    }
+
+
 class Relay:
     def __init__(self, env, upstreams=None, clock=time.monotonic, now=lambda: datetime.now(timezone.utc)):
-        self.token = env["RELAY_TOKEN"].encode()
-        if len(self.token) < 32:
-            raise SystemExit("RELAY_TOKEN must be at least 32 characters")
+        self.tokens = {"/mcp": env["MCP_TOKEN"].encode(), "/v1/photos": env["PHOTO_TOKEN"].encode()}
+        if any(len(t) < 32 for t in self.tokens.values()) or len(set(self.tokens.values())) != 2:
+            raise SystemExit("MCP_TOKEN and PHOTO_TOKEN must differ and be at least 32 characters")
         self.upstreams = upstreams or Upstreams(env)
         self.now = now
-        self.per_minute = Window(int(env.get("RATE_PER_MINUTE", "6")), 60, clock)
-        self.per_hour = Window(int(env.get("RATE_PER_HOUR", "30")), 3600, clock)
+        per_minute, per_hour = int(env.get("RATE_PER_MINUTE", "6")), int(env.get("RATE_PER_HOUR", "30"))
+        self.writes = {
+            route: (Window(per_minute, 60, clock), Window(per_hour, 3600, clock)) for route in self.tokens
+        }
+        # Protocol chatter (initialize, tools/list) from a holder of the token: generous, but bounded.
+        self.mcp_requests = Window(int(env.get("MCP_REQUESTS_PER_HOUR", "300")), 3600, clock)
         self.bad_auth = Window(int(env.get("BAD_AUTH_PER_HOUR", "10")), 3600, clock)
         self.write_lock = threading.Lock()
 
+    def _write_budget(self, route):
+        return all(w.allow() for w in self.writes[route])
+
     def handle(self, method, path, headers, read_body):
-        """(status, JSON-able dict). read_body(n) returns n bytes, or the whole chunked body when n is None; it is
-        called only once auth has passed, and raises Rejected when a chunked body is malformed or too large."""
+        """(status, JSON-able body or None). read_body(n, limit) returns n bytes, or the whole chunked body when n is
+        None; it is called only once auth has passed, and raises Rejected on a malformed or oversized chunked body."""
         if method == "GET" and path == "/healthz":
             return 200, {"ok": True}
-        if path != "/v1/meals":
+        if path not in self.tokens:
             return 404, {"ok": False, "error": "not found"}
         if method != "POST":
+            # No SSE stream (GET /mcp) and no sessions (DELETE /mcp): every answer is one JSON body.
             return 405, {"ok": False, "error": "POST only"}
         given = (headers.get("x-api-key") or "").encode()
-        if not hmac.compare_digest(given, self.token):
+        if not hmac.compare_digest(given, self.tokens[path]):
             # Spend the failure budget first, so a flood of bad tokens can't use up the good requests' budget.
             if not self.bad_auth.allow():
                 return 429, {"ok": False, "error": "too many failed attempts"}
             return 401, {"ok": False, "error": "unauthorized"}
-        if not (self.per_minute.allow() and self.per_hour.allow()):
-            return 429, {"ok": False, "error": "rate limited"}
-        # cloudflared forwards bodies chunked over HTTP/1.1 unless the tunnel sets disableChunkedEncoding.
+        limit = MAX_MCP_BODY if path == "/mcp" else MAX_BODY
         encoding = (headers.get("transfer-encoding") or "").strip().lower()
         if encoding and encoding != "chunked":
             return 400, {"ok": False, "error": "unsupported Transfer-Encoding"}
@@ -332,27 +426,75 @@ class Relay:
                 length = -1
             if length < 0:
                 return 411, {"ok": False, "error": "Content-Length required"}
-            if length > MAX_BODY:
-                return 413, {"ok": False, "error": "body over 16 MiB"}
-        now = self.now()
+            if length > limit:
+                return 413, {"ok": False, "error": "body too large"}
         try:
-            fields, files = parse_multipart(headers.get("content-type") or "", read_body(length))
-            meal = parse_meal(fields, files, now)
+            body = read_body(length, limit)
         except Rejected as r:
             return r.status, {"ok": False, "error": r.error}
-        result = {"ok": True, "entry_id": meal["entry_id"], "nocturne": "written", "photo": "none"}
+        if path == "/mcp":
+            return self._mcp(body)
+        return self._photo(headers, body)
+
+    def _photo(self, headers, body):
+        if not self._write_budget("/v1/photos"):
+            return 429, {"ok": False, "error": "rate limited"}
+        try:
+            photo = parse_photo(*parse_multipart(headers.get("content-type") or "", body), self.now())
+        except Rejected as r:
+            return r.status, {"ok": False, "error": r.error}
+        with self.write_lock:
+            try:
+                return 200, {"ok": True, "photo": self.upstreams.upload_photo(photo)}
+            except UpstreamError as e:
+                return 502, {"ok": False, "error": str(e)}
+
+    def _mcp(self, body):
+        if not self.mcp_requests.allow():
+            return 429, rpc_error(None, -32000, "rate limited")
+        try:
+            msg = json.loads(body)
+        except ValueError:
+            return 400, rpc_error(None, -32700, "parse error")
+        if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
+            return 400, rpc_error(None, -32600, "invalid request (one JSON-RPC 2.0 message, no batches)")
+        if "id" not in msg:
+            return 202, None  # a notification (notifications/initialized and the like): nothing to answer
+        rid, method, params = msg["id"], msg["method"], msg.get("params") or {}
+        if method == "initialize":
+            asked = params.get("protocolVersion") if isinstance(params, dict) else None
+            return 200, rpc_result(
+                rid,
+                {
+                    "protocolVersion": asked if asked in MCP_VERSIONS else MCP_VERSIONS[1],
+                    "capabilities": {"tools": {"listChanged": False}},
+                    "serverInfo": SERVER_INFO,
+                    "instructions": "One write-only tool, log_meal: files a meal in Nocturne for the record.",
+                },
+            )
+        if method == "ping":
+            return 200, rpc_result(rid, {})
+        if method == "tools/list":
+            return 200, rpc_result(rid, {"tools": [LOG_MEAL_TOOL]})
+        if method != "tools/call":
+            return 200, rpc_error(rid, -32601, f"method not found: {method}")
+        if not isinstance(params, dict) or params.get("name") != "log_meal":
+            return 200, rpc_error(rid, -32602, "unknown tool")
+        if not self._write_budget("/mcp"):
+            return 200, rpc_result(rid, tool_result("Not logged: rate limited, try again in a minute.", False))
+        now = self.now()
+        try:
+            meal = parse_meal(params.get("arguments"), now)
+        except Rejected as r:
+            return 200, rpc_result(rid, tool_result(f"Not logged: {r.error}.", False))
         with self.write_lock:
             try:
                 self.upstreams.write_entry(meal, now)
             except UpstreamError as e:
-                return 502, {"ok": False, "entry_id": meal["entry_id"], "error": str(e)}
-            if meal["photo"]:
-                try:
-                    result["photo"] = self.upstreams.upload_photo(meal)
-                except UpstreamError as e:
-                    # The entry stands; retrying with the same entry_id and photo is safe.
-                    return 502, {**result, "ok": False, "photo": "failed", "error": str(e)}
-        return 200, result
+                text = f"Not logged: {e}. Retrying with the same entry_id is safe."
+                return 200, rpc_result(rid, tool_result(text, False, meal["entry_id"]))
+        text = f"Logged {meal['entry_id']}: {meal['meal_name']}, estimate {meal['low']}-{meal['high']} g (not counted)."
+        return 200, rpc_result(rid, tool_result(text, True, meal["entry_id"]))
 
 
 def read_chunked(stream, limit):
@@ -374,11 +516,25 @@ def read_chunked(stream, limit):
             return b"".join(out)
         total += size
         if total > limit:
-            raise Rejected(413, "body over 16 MiB")
+            raise Rejected(413, "body too large")
         chunk = stream.read(size)
         if len(chunk) != size or stream.readline(1024) not in (b"\r\n", b"\n"):
             raise Rejected(400, "malformed chunked body")
         out.append(chunk)
+
+
+def log_line(method, path, status, ms, body):
+    """One line per request: route, status and outcome, never a token, header or upstream text."""
+    detail = body if isinstance(body, dict) else {}
+    result = detail.get("result")
+    if isinstance(result, dict) and isinstance(result.get("structuredContent"), dict):
+        detail = result["structuredContent"]
+    elif isinstance(detail.get("error"), dict):  # JSON-RPC error
+        detail = {"ok": False, "error": detail["error"].get("message")}
+    return (
+        f"{method} {path} {status} {ms}ms ok={detail.get('ok', '-')} entry={detail.get('entry_id', '-')}"
+        f" photo={detail.get('photo', '-')} error={detail.get('error', '-')}"
+    )
 
 
 def make_handler(relay):
@@ -387,28 +543,28 @@ def make_handler(relay):
         sys_version = ""
         protocol_version = "HTTP/1.1"
 
+        def _read_body(self, length, limit):
+            # cloudflared forwards bodies chunked over HTTP/1.1 unless the tunnel sets disableChunkedEncoding.
+            return self.rfile.read(length) if length is not None else read_chunked(self.rfile, limit)
+
         def _serve(self):
             headers = {k.lower(): v for k, v in self.headers.items() if k.lower() != "authorization"}
             started = time.monotonic()
-            status, body = relay.handle(self.command, self.path.split("?", 1)[0], headers, self._read_body)
-            payload = json.dumps(body).encode()
+            path = self.path.split("?", 1)[0]
+            status, body = relay.handle(self.command, path, headers, self._read_body)
+            payload = b"" if body is None else json.dumps(body).encode()
             self.send_response(status)
-            self.send_header("Content-Type", "application/json")
+            if body is not None:
+                self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("Cache-Control", "no-store")
             # An unread body can't be reused on this connection.
             self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(payload)
-            if self.path != "/healthz":
-                print(
-                    f"{self.command} {self.path.split('?', 1)[0]} {status} {int((time.monotonic() - started) * 1000)}ms"
-                    f" entry={body.get('entry_id', '-')} photo={body.get('photo', '-')} error={body.get('error', '-')}",
-                    flush=True,
-                )
-
-        def _read_body(self, length):
-            return self.rfile.read(length) if length is not None else read_chunked(self.rfile, MAX_BODY)
+            if path != "/healthz":
+                ms = int((time.monotonic() - started) * 1000)
+                print(log_line(self.command, path, status, ms, body), flush=True)
 
         do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = _serve
 

@@ -49,9 +49,9 @@ spec:
               itself, and homelab-backup refuses backup and maint until the record is read, copied off the host and
               removed. Follow ansible docs/backup-and-restore.md, "After a kernel crash".'
         - alert: PveBackupStale
-          # backup daily (26 h), maint weekly (8 d 2 h), health hourly (3 h); or scraped with no success on file.
+          # backup daily (30 h, matching healthchecks.io 1 d + 6 h grace), maint weekly (8 d 2 h), health hourly (3 h); or scraped with no success on file.
           expr: |
-            time() - homelab_backup_last_success_timestamp_seconds{job="pve",mode="backup"} > 93600
+            time() - homelab_backup_last_success_timestamp_seconds{job="pve",mode="backup"} > 108000
             or time() - homelab_backup_last_success_timestamp_seconds{job="pve",mode="maint"} > 705600
             or time() - homelab_backup_last_success_timestamp_seconds{job="pve",mode="health"} > 10800
             or absent(homelab_backup_last_success_timestamp_seconds{job="pve",mode="backup"}) and on() up{job="pve"} == 1

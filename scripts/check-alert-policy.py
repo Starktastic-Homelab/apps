@@ -584,15 +584,15 @@ P = 'job="pve"'
 SUCCESS = "homelab_backup_last_success_timestamp_seconds"
 pve_tests = []
 # Each case is its own group, so absent() sees only that case's series. A timestamp of 0 is a success at the test's
-# start, so the eval time is its age: backup over 26 h (93600 s), maint over 8 d 2 h (705600 s), health over 3 h.
+# start, so the eval time is its age: backup over 30 h (108000 s), maint over 8 d 2 h (705600 s), health over 3 h.
 for alert, series, at, expected in [
     ("PveExporterDown", [(f"up{{{P}}}", "0x30")], "30m", [(f'{{__name__="up",{P}}}', 0)]),
     ("PveExporterDown", [(f"up{{{P}}}", "1x30")], "30m", []),
     ("PveKernelCrashRecord", [(f"homelab_backup_crash_records{{{P}}}", "1x30")], "30m",
      [(f'{{__name__="homelab_backup_crash_records",{P}}}', 1)]),
     ("PveKernelCrashRecord", [(f"homelab_backup_crash_records{{{P}}}", "0x30")], "30m", []),
-    ("PveBackupStale", [(f'{SUCCESS}{{{P},mode="backup"}}', "0x1500")], "1500m", []),
-    ("PveBackupStale", [(f'{SUCCESS}{{{P},mode="backup"}}', "0x1620")], "1620m", [(f'{{{P},mode="backup"}}', 97200)]),
+    ("PveBackupStale", [(f'{SUCCESS}{{{P},mode="backup"}}', "0x1740")], "1740m", []),
+    ("PveBackupStale", [(f'{SUCCESS}{{{P},mode="backup"}}', "0x1860")], "1860m", [(f'{{{P},mode="backup"}}', 111600)]),
     ("PveBackupStale", [(f'{SUCCESS}{{{P},mode="maint"}}', "0x11640")], "11640m", []),
     ("PveBackupStale", [(f'{SUCCESS}{{{P},mode="maint"}}', "0x11880")], "11880m", [(f'{{{P},mode="maint"}}', 712800)]),
     ("PveBackupStale", [(f'{SUCCESS}{{{P},mode="health"}}', "0x170")], "170m", []),

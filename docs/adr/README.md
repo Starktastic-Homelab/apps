@@ -38,3 +38,4 @@ that supersedes the old one (don't rewrite history).
 | 0022 | [Put ha-mcp behind basic auth at Traefik and one NetworkPolicy](0022-ha-mcp-basic-auth-edge.md) | Accepted |
 | 0023 | [Keep Nocturne health data internal, on enrolled roles in the shared Postgres](0023-nocturne-health-data.md) | Proposed |
 | 0024 | [Authentik OIDC apps as blueprints](0024-authentik-oidc-apps-as-blueprints.md) | Proposed |
+| 0025 | [A write-only meal relay behind a Cloudflare Tunnel](0025-meal-relay-cloudflare-tunnel.md) | Proposed |

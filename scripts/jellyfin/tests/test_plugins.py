@@ -1,7 +1,12 @@
 """Tests for scripts/jellyfin/plugins.py; run from the repo root (some tests read services/media/jellyfin)."""
+import contextlib
+import io
 import json
 import sys
+import tempfile
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 from pathlib import Path
 
 import yaml
@@ -149,6 +154,170 @@ class InventoryTests(unittest.TestCase):
             "One: 1.0.0.0 → 1.1.0.0", "One: auto-update off → on", "One: catalogues changed",
             "added: Three 3.0.0.0", "removed: Two 2.0.0.0",
         ])
+
+
+CAT = {A: [
+    {"guid": G1, "name": "One", "versions": [
+        {"version": "2.0.0.0", "targetAbi": "12.4.0.0"}, {"version": "1.0.0.0", "targetAbi": "12.0.0.0"},
+        {"version": "3.0.0.0", "targetAbi": "13.0.0.0"}]},
+    {"guid": G2, "name": "Two", "versions": [{"version": "5.0.0.0", "targetAbi": "13.0.0.0"}]},
+], B: [{"guid": G1, "name": "One", "versions": [{"version": "9.0.0.0", "targetAbi": "14.0.0.0"}]}]}
+
+
+class Fake:
+    """A fetch over a dict that records every (url, server) call."""
+
+    def __init__(self, catalogues=CAT, down=()):
+        self.catalogues, self.down, self.calls = catalogues, set(down), []
+
+    def __call__(self, url, server):
+        self.calls.append((url, server))
+        if url in self.down:
+            raise plugins.CatalogueError("down")
+        return self.catalogues[url]
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/manifest.json" and self.headers.get("User-Agent") == "Jellyfin-Server/12.4.0":
+            self.send_response(302)
+            self.send_header("Location", "/12/manifest.json")
+            self.end_headers()
+            return
+        status, body = {
+            "/manifest.json": (200, b"[]"), "/12/manifest.json": (200, b'[{"guid": "g"}]'),
+            "/notjson": (200, b"not json"), "/object": (200, b'{"a": 1}'),
+        }.get(self.path, (404, b"missing"))
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+class FetchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = HTTPServer(("127.0.0.1", 0), Handler)
+        cls.thread = Thread(target=cls.server.serve_forever)
+        cls.thread.start()
+        cls.url = f"http://127.0.0.1:{cls.server.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.thread.join()
+        cls.server.server_close()
+
+    def test_fetch_sends_server_user_agent_and_follows_redirect(self):
+        self.assertEqual(plugins.fetch_catalogue(f"{self.url}/manifest.json", (12, 4, 0, 0)), [{"guid": "g"}])
+        self.assertEqual(plugins.fetch_catalogue(f"{self.url}/manifest.json", (12, 5, 0, 0)), [])
+
+    def test_fetch_errors(self):
+        for url in (f"{self.url}/missing", f"{self.url}/notjson", f"{self.url}/object", "http://127.0.0.1:1/x"):
+            with self.subTest(url=url), self.assertRaises(plugins.CatalogueError):
+                plugins.fetch_catalogue(url, (12, 4, 0, 0))
+
+
+class BumpTests(unittest.TestCase):
+    def test_bump_passes_when_every_plugin_has_a_fitting_build(self):
+        entries = [entry("One", G1, "2.0.0.0", True, [A]), entry("One-hand", G1, "1.0.0.0", False, [A])]
+        self.assertEqual(plugins.check_bump(entries, (12, 4, 0, 0), Fake()), ([], []))
+
+    def test_bump_fails_when_no_build_fits(self):
+        failures, _ = plugins.check_bump([entry("Two", G2, "5.0.0.0", True, [A])], (12, 4, 0, 0), Fake())
+        self.assertEqual(failures, ["Two: no build for Jellyfin 12.4.0 (newest targets 13.0.0.0)"])
+
+    def test_bump_notes_hand_updated_plugin_needing_update(self):
+        failures, notes = plugins.check_bump([entry("One", G1, "2.0.0.0", False, [A])], (13, 0, 0, 0), Fake())
+        self.assertEqual((failures, notes), ([], ["update One to 3.0.0.0 by hand with this bump"]))
+
+    def test_bump_notes_when_installed_build_no_longer_listed(self):
+        failures, notes = plugins.check_bump([entry("One", G1, "1.5.0.0", False, [A])], (12, 4, 0, 0), Fake())
+        self.assertEqual((failures, notes), ([], ["update One to 2.0.0.0 by hand with this bump"]))
+
+    def test_bump_fails_on_unreachable_catalogue_once(self):
+        fake = Fake(down=[A])
+        entries = [entry("One", G1, "2.0.0.0", True, [A]), entry("Two", G2, "5.0.0.0", True, [A])]
+        self.assertEqual(plugins.check_bump(entries, (12, 4, 0, 0), fake)[0], [f"catalogue {A}: down"])
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_bump_fails_without_catalogue(self):
+        entries = [entry("One", G1, "2.0.0.0", True, []), entry("Nine", "g9", "1.0.0.0", True, [A])]
+        self.assertEqual(plugins.check_bump(entries, (12, 4, 0, 0), Fake())[0], [
+            "One: in no enabled catalogue", f"Nine: not listed by {A}"])
+
+    def test_bump_tolerates_malformed_versions(self):
+        odd = "https://odd.example/manifest.json"
+        catalogue = {odd: [
+            {"guid": "m1", "versions": "nope"}, {"guid": "m2", "versions": [{"version": "1.0.0.0"}]},
+            {"guid": "m3", "versions": [{"targetAbi": "12.0.0.0"}]}, {"guid": "m4", "versions": ["text", None]},
+            "not a plugin",
+        ]}
+        entries = [entry(f"M{i}", f"m{i}", "1.0.0.0", True, [odd]) for i in range(1, 5)]
+        failures, _ = plugins.check_bump(entries, (12, 4, 0, 0), Fake(catalogue))
+        self.assertEqual(len(failures), 4)
+        self.assertTrue(all("no build for Jellyfin 12.4.0" in line for line in failures))
+
+    def test_bump_unions_versions_across_catalogues(self):
+        self.assertEqual(plugins.check_bump([entry("One", G1, "9.0.0.0", True, [A, B])], (14, 0, 0, 0), Fake())[0], [])
+        self.assertEqual(len(plugins.check_bump([entry("One", G1, "9.0.0.0", True, [A])], (14, 0, 0, 0), Fake())[0]), 1)
+
+    def test_updates_lists_newer_fitting_builds_for_hand_updated_only(self):
+        self.assertEqual(plugins.available_updates(
+            [entry("One", G1, "1.0.0.0", False, [A]), entry("One-auto", G1, "1.0.0.0", True, [A]),
+             entry("Two", G2, "5.0.0.0", False, [A])], (12, 4, 0, 0), Fake()),
+            ["One 1.0.0.0 → 2.0.0.0 (targets 12.4.0.0)"])
+
+
+class SyncTests(unittest.TestCase):
+    SNAP = {"plugins": [{"guid": G1, "name": "One", "version": "1.0.0.0", "autoUpdate": False}], "catalogues": [A]}
+
+    def test_sync_builds_inventory_body_and_updates(self):
+        fake = Fake()
+        old = plugins.dump_inventory([entry("One", G1, "0.9.0.0", False, [A])])
+        inventory, body, updates = plugins.sync(self.SNAP, values("12.4ubu2604-ls63"), old, fake)
+        self.assertEqual(inventory, plugins.dump_inventory(plugins.build_inventory(self.SNAP, {A: CAT[A]})))
+        self.assertTrue(body.startswith("Production's Jellyfin plugins differ from"))
+        self.assertIn("- One: 0.9.0.0 → 1.0.0.0\n", body)
+        self.assertIn("running Jellyfin 12.4.0:\n\n- One 1.0.0.0 → 2.0.0.0 (targets 12.4.0.0)\n", updates)
+        self.assertEqual({server for _url, server in fake.calls}, {(12, 4, 0, 0)})
+
+    def test_sync_body_when_old_missing(self):
+        auto = {"plugins": [dict(self.SNAP["plugins"][0], autoUpdate=True)], "catalogues": [A]}
+        _inventory, body, updates = plugins.sync(auto, values("12.4ubu2604-ls63"), None, Fake())
+        self.assertIn("- added: One 1.0.0.0\n", body)
+        self.assertEqual(updates, "")
+
+    def test_cli_sync_writes_nothing_when_a_catalogue_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "snap.json").write_text(json.dumps(dict(self.SNAP, catalogues=["http://127.0.0.1:1/x"])))
+            (tmp / "values.yaml").write_text(yaml.safe_dump(values("12.4ubu2604-ls63")))
+            old = plugins.dump_inventory([entry("One", G1, "0.9.0.0", False, [A])])
+            (tmp / "plugins.yaml").write_text(old)
+            with contextlib.redirect_stderr(io.StringIO()):
+                code = plugins.main([
+                    "sync", str(tmp / "snap.json"), "--values", str(tmp / "values.yaml"),
+                    "--inventory", str(tmp / "plugins.yaml"), "--body", str(tmp / "body.md"),
+                    "--updates", str(tmp / "updates.md")])
+            self.assertEqual(code, 1)
+            self.assertEqual((tmp / "plugins.yaml").read_text(), old)
+            self.assertFalse((tmp / "body.md").exists())
+            self.assertFalse((tmp / "updates.md").exists())
+
+    def test_cli_snapshot_prints_single_line_json(self):
+        text = meta(G1, "One", "1.0.0.0", False) + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "meta.txt").write_text(text)
+            (Path(tmp) / "repos.xml").write_text(REPOS_XML)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = plugins.main(["snapshot", str(Path(tmp) / "meta.txt"), str(Path(tmp) / "repos.xml")])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().count("\n"), 1)
+        self.assertEqual(json.loads(out.getvalue()), plugins.snapshot(text, REPOS_XML))
 
 
 if __name__ == "__main__":

@@ -4,8 +4,14 @@
 Stdlib only at module level: the workflow's read job runs it on buildpack-deps:scm, which has no PyYAML.
 """
 
+import argparse
+import http.client
 import json
+from pathlib import Path
 import re
+import sys
+import urllib.error
+import urllib.request
 import xml.etree.ElementTree as ET
 
 KEYS = ("name", "guid", "version", "autoUpdate", "catalogues")
@@ -166,3 +172,171 @@ def changes(old, new):
         if guid not in new_by:
             found.append((e["name"], 0, f"removed: {e['name']} {e['version']}"))
     return [line for _name, _order, line in sorted(found, key=lambda item: (item[0].casefold(), item[1]))]
+
+
+class CatalogueError(Exception):
+    pass
+
+
+def fetch_catalogue(url, server, timeout=30):
+    """A plugin catalogue as Jellyfin <server> sees it: some catalogues pick their manifest by User-Agent."""
+    request = urllib.request.Request(url, headers={"User-Agent": f"Jellyfin-Server/{version_text(server)}"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        error.close()
+        raise CatalogueError(f"HTTP {error.code}") from None
+    except (OSError, http.client.HTTPException, ValueError) as error:
+        raise CatalogueError(str(error) or type(error).__name__) from error
+    if not isinstance(data, list):
+        raise CatalogueError("not a list of plugins")
+    return data
+
+
+def cached(fetch, server):
+    """Fetch each URL at most once; a failure is remembered and raised again."""
+    results = {}
+
+    def get(url):
+        if url not in results:
+            try:
+                results[url] = fetch(url, server)
+            except CatalogueError as error:
+                results[url] = error
+        if isinstance(results[url], CatalogueError):
+            raise results[url]
+        return results[url]
+
+    return get
+
+
+def listed_versions(catalogue, guid):
+    """(version tuple, version, targetAbi) for each well-formed version of <guid>; None when the GUID is absent."""
+    found = None
+    for item in catalogue:
+        if not isinstance(item, dict) or item.get("guid") != guid:
+            continue
+        found = found or []
+        versions = item.get("versions")
+        for version in versions if isinstance(versions, list) else []:
+            if not isinstance(version, dict):
+                continue
+            try:
+                found.append((parse_version(version.get("version")), version["version"], version.get("targetAbi")))
+            except ValueError:
+                pass
+    return found
+
+
+def check_bump(entries, server, fetch):
+    """(failures, notes) for moving to Jellyfin <server>: every plugin needs a build that fits it."""
+    get, failures, notes, broken = cached(fetch, server), [], [], set()
+    for e in entries:
+        if not e["catalogues"]:
+            failures.append(f"{e['name']}: in no enabled catalogue")
+            continue
+        versions, unlisted, skip = [], [], False
+        for url in e["catalogues"]:
+            try:
+                listed = listed_versions(get(url), e["guid"])
+            except CatalogueError as error:
+                if url not in broken:
+                    broken.add(url)
+                    failures.append(f"catalogue {url}: {error}")
+                skip = True
+                continue
+            if listed is None:
+                unlisted.append(url)
+            else:
+                versions += listed
+        if skip:
+            continue
+        if len(unlisted) == len(e["catalogues"]):
+            failures += [f"{e['name']}: not listed by {url}" for url in unlisted]
+            continue
+        fitting = [v for v in versions if fits(v[2], server)]
+        if not fitting:
+            newest = max(versions, key=lambda v: v[0])[2] if versions else "nothing"
+            failures.append(f"{e['name']}: no build for Jellyfin {version_text(server)} (newest targets {newest})")
+            continue
+        if not e["autoUpdate"] and not any(v[1] == e["version"] for v in fitting):
+            notes.append(f"update {e['name']} to {max(fitting, key=lambda v: v[0])[1]} by hand with this bump")
+    return failures, notes
+
+
+def available_updates(entries, server, fetch):
+    """Hand-updated plugins with a newer build for <server>. A CatalogueError propagates."""
+    get, lines = cached(fetch, server), []
+    for e in entries:
+        if e["autoUpdate"]:
+            continue
+        try:
+            installed = parse_version(e["version"])
+        except ValueError:
+            continue
+        fitting = [
+            v for url in e["catalogues"] for v in (listed_versions(get(url), e["guid"]) or [])
+            if fits(v[2], server) and v[0] > installed
+        ]
+        if fitting:
+            newest = max(fitting, key=lambda v: v[0])
+            lines.append(f"{e['name']} {e['version']} → {newest[1]} (targets {newest[2]})")
+    return lines
+
+
+def sync(snap, values, old_text, fetch):
+    """(plugins.yaml text, PR body, update issue body or "") for a live snapshot. A CatalogueError propagates."""
+    server = image_version(values)
+    get = cached(fetch, server)
+    entries = build_inventory(snap, {url: get(url) for url in snap["catalogues"]})
+    updates = available_updates(entries, server, fetch=lambda url, _server: get(url))
+    old = load_inventory(old_text) if old_text is not None else []
+    body = (
+        "Production's Jellyfin plugins differ from `services/media/jellyfin/plugins.yaml` on main. "
+        "Merging records what already runs; it deploys nothing.\n\n"
+        + "".join(f"- {line}\n" for line in changes(old, entries))
+    )
+    issue = ""
+    if updates:
+        issue = (
+            f"These plugins have auto-update off and a newer build for the running Jellyfin {version_text(server)}:\n\n"
+            + "".join(f"- {line}\n" for line in updates)
+            + "\nUpdate them by hand as services/media/jellyfin/README.md describes; the next sync closes this issue.\n"
+        )
+    return dump_inventory(entries), body, issue
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    snap_cmd = commands.add_parser("snapshot", help="live meta.json + PluginRepositories block -> one-line JSON")
+    snap_cmd.add_argument("meta")
+    snap_cmd.add_argument("repos")
+    sync_cmd = commands.add_parser("sync", help="snapshot JSON -> plugins.yaml, PR body and update issue body")
+    sync_cmd.add_argument("snapshot")
+    for option in ("--values", "--inventory", "--body", "--updates"):
+        sync_cmd.add_argument(option, required=True)
+    args = parser.parse_args(argv)
+    if args.command == "snapshot":
+        print(json.dumps(snapshot(Path(args.meta).read_text(), Path(args.repos).read_text())))
+        return 0
+    import yaml  # sync runs on the GitHub-hosted job, which installs PyYAML
+
+    inventory = Path(args.inventory)
+    try:
+        text, body, issue = sync(
+            json.loads(Path(args.snapshot).read_text()), yaml.safe_load(Path(args.values).read_text()),
+            inventory.read_text() if inventory.exists() else None, fetch_catalogue,
+        )
+    except CatalogueError as error:
+        print(f"plugin sync stopped, nothing written: {error}", file=sys.stderr)
+        return 1
+    inventory.write_text(text)
+    Path(args.body).write_text(body)
+    Path(args.updates).write_text(issue)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

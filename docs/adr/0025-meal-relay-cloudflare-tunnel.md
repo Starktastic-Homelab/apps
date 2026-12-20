@@ -1,6 +1,6 @@
 # ADR 0025: A write-only meal relay behind a Cloudflare Tunnel
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-20
 
 ## Context

@@ -1,0 +1,85 @@
+# Kubernetes descheduler (ADR 0026). Once a night it evicts pods from a crowded worker so the scheduler places
+# them on the emptier one. The scheduler only places new pods, so after a drain (k3s upgrade, VM rebuild) the
+# worker drained last comes back nearly empty: 72 pods vs 4 after the k3s v1.37.4 upgrade on 2026-12-20.
+#
+# Only LowNodeUtilization runs. The chart's other plugins (taints, affinity, restarts, duplicates, topology
+# spread) stay off: they evict for reasons this cluster has no use for.
+
+kind: CronJob
+# After the pg-backup (02:00), cert-backup and listmonk sync (03:00) CronJobs, before the household is up.
+schedule: "15 5 * * *"
+timeZone: Asia/Jerusalem
+successfulJobsHistoryLimit: 3
+failedJobsHistoryLimit: 3
+# A run takes seconds. This only ends a stuck run before the next night's (the chart sets concurrencyPolicy Forbid).
+activeDeadlineSeconds: 900
+
+cmdOptions:
+  v: 3
+  # First rollout: log what would be evicted, evict nothing. After a night or two, read the job log (Loki:
+  # namespace kube-system, container descheduler) and drop this line in its own PR.
+  dry-run: true
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+
+deschedulerPolicy:
+  # Only the two workers are weighed and evicted from; the master is left out.
+  nodeSelector: "node-role.kubernetes.io/worker=true"
+  # Spreads a big imbalance over a few nights instead of restarting half the media stack at once.
+  maxNoOfPodsToEvictTotal: 15
+  profiles:
+    - name: rebalance-workers
+      pluginConfig:
+        - name: DefaultEvictor
+          args:
+            # Evict only a pod that fits on the other worker (selectors, taints, requests, cordon).
+            nodeFit: true
+            # Leaves freshly rolled pods and running Jobs alone (pg-backup, enrollment, sync jobs).
+            minPodAge: 2h
+            # Allow-list, so a namespace added later is never evictable by accident. Everything else stays put:
+            # databases (shared Postgres and Redis), monitoring (Prometheus, Loki, Tempo, Alertmanager: on-disk
+            # data, replay gaps), home-automation (Home Assistant, zigbee2mqtt, Mosquitto), authentik, argocd,
+            # kube-system and the other infrastructure namespaces.
+            namespaceLabelSelector:
+              matchExpressions:
+                - key: kubernetes.io/metadata.name
+                  operator: In
+                  values: [media, operations, health]
+            # Apps inside those namespaces that stay where they are. app-template sets this label to the Argo CD
+            # app name on every pod, so no pod template changes (nothing restarts to opt out).
+            # - jellyfin, immich: GPU (i915 VF). Keeping them on different workers splits the GPU load, and
+            #   immich's own Postgres is in the immich app.
+            # - vaultwarden: database file on NFS, lock risk on a restart mid-write.
+            # - wedding-rsvp: public site live for guests.
+            labelSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/instance
+                  operator: NotIn
+                  values: [jellyfin, immich, vaultwarden, wedding-rsvp]
+            # The default protections stay on: pods with emptyDir volumes (subgen's model cache, cross-seed,
+            # qbit-manage, recyclarr, excalidash, homepage-admin), DaemonSet pods, system-critical pods and bare
+            # pods are never evicted. Pods with PVCs are evictable on purpose: nearly every media app mounts the
+            # NFS media PVC, and a graceful eviction unstages a retained iSCSI volume the same way a drain does.
+        - name: LowNodeUtilization
+          args:
+            # Thresholds are points of allocatable around the mean of the two workers, not absolute levels.
+            # Usage is pod requests and pod count, not live usage. A worker is a source when any figure is above
+            # mean + target, a destination when all three are below mean - threshold. At the k3s default of 110
+            # pods per node, 5 pod points is about 5 pods either side of the mean, so a 40/39 split is left alone
+            # and a 72/4 split moves pods until the busy worker is about 5 above the mean.
+            useDeviationThresholds: true
+            thresholds:
+              cpu: 10
+              memory: 10
+              pods: 5
+            targetThresholds:
+              cpu: 10
+              memory: 10
+              pods: 5
+      plugins:
+        balance:
+          enabled:
+            - LowNodeUtilization

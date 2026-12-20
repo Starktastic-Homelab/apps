@@ -1,0 +1,60 @@
+# ADR 0026: A nightly descheduler rebalances the two workers
+
+- **Status:** Proposed
+- **Date:** 2026-12-20
+
+## Context
+
+The scheduler only places new pods; it never moves a running one. After a drain, the worker drained last comes
+back nearly empty and stays that way until something restarts its pods. The in-place k3s v1.37.4 upgrade on
+2026-12-20 drained worker-01, then worker-02, and left 72 pods on worker-01 and 4 on worker-02. A hand rebalance
+(deleting pods one app at a time) brought it to 40 vs 39.
+
+The cluster has one master and two workers, no PodDisruptionBudgets and no priority classes. Several workloads must
+not be restarted casually: the shared Postgres and Redis, the monitoring stack (Prometheus, Loki, Tempo,
+Alertmanager), house automation, Authentik, Argo CD, the GPU pair (Jellyfin and Immich, kept on different workers to
+split the i915 load), Vaultwarden and the public wedding RSVP site.
+
+## Decision
+
+Run the upstream descheduler chart (`infrastructure/system/descheduler`, kube-system) as a CronJob at 05:15
+Asia/Jerusalem with only the LowNodeUtilization plugin:
+
+- Deviation thresholds around the mean of the two workers (cpu 10, memory 10, pods 5 points), so only a clear
+  imbalance acts.
+- Only the workers (`node-role.kubernetes.io/worker=true`), at most 15 evictions a night, `nodeFit`, pods older
+  than 2 h.
+- An allow-list of namespaces (media, operations, health) by `kubernetes.io/metadata.name`, and an exclusion list
+  by `app.kubernetes.io/instance` for jellyfin, immich, vaultwarden and wedding-rsvp.
+- The default protections stay on (emptyDir, DaemonSet, system-critical and bare pods). Pods with PVCs stay
+  evictable.
+- The first rollout runs with `--dry-run`; a follow-up PR turns evictions on after the logs are read.
+
+## Rationale
+
+- **CronJob, not Deployment:** imbalance comes from drains, which are rare. A nightly run keeps evictions out of
+  the day and away from maintenance work, and leaves no pod running between runs.
+- **Deviation thresholds:** absolute thresholds (the chart's 20/50 %) don't fit two nodes with very different
+  loads over time; a window around the mean says "rebalance only when one worker is clearly busier".
+- **Allow-list by namespace:** a namespace added later is never evicted until someone chooses to add it.
+- **Exclusion by an existing label:** app-template already sets `app.kubernetes.io/instance` to the Argo CD app
+  name, so excluding an app needs no pod template change and restarts nothing. The descheduler's opt-out
+  annotation would restart each opted-out app once.
+- **PVC pods evictable:** almost every media app mounts the NFS media PVC, and the retained iSCSI PVCs and that
+  PVC both have an empty storage class, so the storage-class filter can't tell them apart. A graceful eviction
+  unstages a retained volume the same way a drain does, and the hand rebalance moved such pods without trouble.
+- **Not chosen:** RemoveDuplicates and topology spread (almost everything is one replica, and nothing declares
+  spread constraints); metrics-based utilization (live usage swings with transcodes and ML jobs, which would make
+  the descheduler chase noise).
+
+## Consequences
+
+- After a drain, the cluster evens out over one to three nights, up to 15 pod restarts a night, at 05:15.
+- Each evicted app restarts once; apps with a retained iSCSI volume detach and reattach it. The controller manager
+  runs with `disable-force-detach-on-timeout`, so a stuck unstage leaves the new pod waiting instead of forcing it.
+- The descheduler doesn't read the maintenance lock. It skips cordoned workers as destinations, and at 05:15 no
+  maintenance normally runs.
+- A new app that must never move goes in the `labelSelector` list in `values.yaml`, or in a namespace outside the
+  allow-list.
+- cluster-apps uses RollingSync with autosync off, so the new Application needs one manual sync after merge.
+- Renovate treats the chart as platform (infrastructure/**), so bumps wait for a person like every other PR.

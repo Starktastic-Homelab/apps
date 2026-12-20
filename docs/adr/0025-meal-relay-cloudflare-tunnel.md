@@ -31,11 +31,15 @@ from the internet. Nocturne holds health data and Immich holds Ben's photos; nei
   Answers carry ok/error and the caller's entry id, never upstream data. `GET /healthz` is for the kubelet.
   Standard-library Python from a ConfigMap on the stock python image, like seerr-telegram-bot.
 - The entry is a Nocturne connector food entry (`/api/v4/connector-food-entries/import`, source `claude-meals`),
-  keyed by the caller's fixed id, so a retry updates it. Its carbs are 0 and the estimate range is text only, so it
-  never counts toward carbs on board. Nocturne's meal matching pairs a food entry with a pump carb entry only within
-  10 g or 20% and 30 minutes (`MealMatchingService.IsMatch`), so a carbs-0 entry stays a standalone food log and
-  raises no match notification. The description goes on a linked food record, since the entry's own text columns hold
-  50 and 100 characters.
+  keyed by the caller's fixed id, so a retry updates it. Its carbs are the midpoint of the estimate, with the range in
+  its serving text. No food entry adds to carbs on board: only meal matching, its notifications and the food
+  catalogue read them. When a pump carb entry lands within the tenant's window and tolerances
+  (`MealMatchingService`, 30 minutes and 10 g or 20% by default), Nocturne suggests the match; accepting it adds a
+  breakdown line under the pump's entry (`MealMatchLinker`) and leaves its grams alone. The description goes on a
+  linked food record, since the entry's own text columns hold 50 and 100 characters. (The first version stored carbs
+  0, which never matched and left the meal invisible in the UI.)
+- A timeline note (`/api/v4/observations/notes`, data source `claude-meals`, sync identifier = the entry id) records
+  the meal and the estimate on the chart at once. Notes upsert on that key, so a retry or correction updates it.
 - The photo is uploaded as the Immich user `meals` and added to its Meals album, shared with Ben as viewer, so it never
   lands in his library or timeline. Immich dedupes by checksum, so a retry re-adds the same asset. Photo and entry are
   not linked; the album and Nocturne line up by time.
@@ -77,7 +81,8 @@ from the internet. Nocturne holds health data and Immich holds Ben's photos; nei
   live on Ben's phone. Connector auth can't be edited, so a rotation means removing and re-adding the connector.
 - Unproven until the first live run: Access reading the token from `Authorization` together with strict service-token
   mode, and the connector sending a JSON value in that header.
-- Each meal adds one food record (source `claude-meals`) to Nocturne's food catalogue.
+- Each meal adds one food record (source `claude-meals`) to Nocturne's food catalogue and one note to the timeline.
+- A matched food entry shows the estimate's midpoint next to the pump's grams; the pump's value is the one that counts.
 - A retry with the id of an entry Ben deleted in Nocturne brings it back as pending: the import treats a reported
   entry as evidence it exists.
 - cloudflared forwards request bodies chunked over HTTP/1.1, so the relay decodes chunked bodies (same caps); the

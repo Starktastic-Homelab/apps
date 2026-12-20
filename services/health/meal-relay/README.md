@@ -72,10 +72,14 @@ tools/list): 300 an hour. Failed tokens: 10 an hour, counted separately, so they
 
 ## What it writes
 
-- Nocturne: a connector food entry, source `claude-meals`, keyed by `entry_id`, carbs 0, the estimate in its serving
-  text (`Claude estimate 45-60 g carbs, not counted`) and the description on a linked food record. Nocturne's meal
-  matching pairs entries with pump carb entries only within 10 g or 20%, so these stay standalone food logs and
-  raise no match notification.
+- Nocturne, both keyed by `entry_id`, so a retry or correction updates them:
+  - a connector food entry, source `claude-meals`: carbs at the midpoint of the estimate, the range in its serving
+    text (`Claude estimate 45-60 g carbs`) and the description on a linked food record. A food entry never adds to
+    carbs on board. When a pump carb entry lands within Nocturne's window and tolerances (30 minutes, 10 g or 20% by
+    default), Nocturne suggests the match on the Meals page and in a notification; accepting it adds the food as a
+    breakdown line under the pump's entry, whose grams stay as the pump recorded them.
+  - a timeline note at the meal time (`Snack: <description> (Claude estimate 24-34 g carbs)`), so the meal shows on
+    the chart at once, matched or not.
 - Immich: the photo as the user `meals`, added to the Meals album (shared with Ben as viewer), never in Ben's library.
 
 ## Secrets

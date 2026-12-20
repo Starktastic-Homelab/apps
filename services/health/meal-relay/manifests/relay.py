@@ -24,6 +24,7 @@ Answers carry ok/error and the entry id only, never upstream data: there is no r
 GET /healthz is for the kubelet probes. Standard library only: it runs from a ConfigMap on the stock python image.
 """
 
+import email.message
 import email.parser
 import email.policy
 import hmac
@@ -207,21 +208,39 @@ def parse_meal(args, now):
 
 
 def parse_multipart(content_type, body):
-    """{name: str} fields and {name: (filename, bytes)} files. Raises Rejected on a malformed body."""
-    if not content_type.lower().startswith("multipart/form-data") or "boundary=" not in content_type:
+    """{name: str} fields and {name: (filename, bytes)} files. Raises Rejected on a malformed body.
+
+    Works on the bytes with find() and one slice per part: email.parser would decode a 15 MiB photo to a str and copy
+    it several times, past the pod's memory limit."""
+    ctype = email.message.Message()
+    ctype["content-type"] = content_type
+    boundary = ctype.get_param("boundary")
+    if ctype.get_content_type() != "multipart/form-data" or not isinstance(boundary, str) or not boundary:
         raise Rejected(415, "multipart/form-data required")
-    head = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin-1", "replace")
-    msg = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(head + body)
-    if not msg.is_multipart():
-        raise Rejected(400, "malformed multipart body")
+    delim = b"--" + boundary.encode("latin-1", "replace")
     fields, files = {}, {}
-    for part in msg.iter_parts():
-        name = part.get_param("name", header="content-disposition")
-        if not name or name in fields or name in files:
+    pos = body.find(delim)
+    if pos < 0:
+        raise Rejected(400, "malformed multipart body")
+    pos += len(delim)
+    while not body.startswith(b"--", pos):
+        if not body.startswith(b"\r\n", pos):
+            raise Rejected(400, "malformed multipart body")
+        head_end = body.find(b"\r\n\r\n", pos + 2, pos + 2 + 8192)
+        data_end = body.find(b"\r\n" + delim, head_end + 4) if head_end >= 0 else -1
+        if data_end < 0:
+            raise Rejected(400, "malformed multipart body")
+        head = email.parser.HeaderParser(policy=email.policy.HTTP).parsestr(
+            body[pos + 2 : head_end].decode("utf-8", "replace") + "\r\n\r\n"
+        )
+        data = body[head_end + 4 : data_end]
+        pos = data_end + 2 + len(delim)
+        name = head.get_param("name", header="content-disposition")
+        if not isinstance(name, str) or not name or name in fields or name in files:
             raise Rejected(400, "unnamed or repeated form field")
-        data = part.get_payload(decode=True) or b""
-        if part.get_filename() is not None:
-            files[name] = (part.get_filename(), data)
+        filename = head.get_filename()
+        if filename is not None:
+            files[name] = (filename, data)
         else:
             try:
                 fields[name] = data.decode("utf-8").strip()

@@ -47,7 +47,7 @@ controllers:
             cpu: 10m
             memory: 32Mi
           limits:
-            # A 16 MiB body is held twice while it is parsed and forwarded.
+            # A 15 MiB photo peaked under 70 MiB above idle in a test (body, slice, Immich upload body).
             memory: 192Mi
         probes:
           liveness: &probe

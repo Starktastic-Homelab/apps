@@ -281,6 +281,25 @@ class PayloadTests(unittest.TestCase):
         self.assertEqual(fields, {"taken_at": "2026-12-20T12:00:00Z"})
         self.assertEqual(hashlib.sha256(files["photo"][1]).digest(), hashlib.sha256(data).digest())
 
+    def test_multipart_edges(self):
+        quoted = b'--b1\r\nContent-Disposition: form-data; name="taken_at"\r\n\r\nnow\r\n--b1--\r\n'
+        self.assertEqual(relay.parse_multipart('multipart/form-data; boundary="b1"', quoted), ({"taken_at": "now"}, {}))
+        bad = {
+            "no closing delimiter": b'--b1\r\nContent-Disposition: form-data; name="a"\r\n\r\nx',
+            "no boundary in body": b"hello",
+            "junk after delimiter": b"--b1junk",
+            "repeated field": quoted.replace(b"--b1--", b'--b1\r\nContent-Disposition: form-data; name="taken_at"\r\n\r\nx\r\n--b1--'),
+            "unnamed part": b"--b1\r\nContent-Type: text/plain\r\n\r\nx\r\n--b1--\r\n",
+        }
+        for case, body in bad.items():
+            with self.subTest(case=case), self.assertRaises(relay.Rejected) as ctx:
+                relay.parse_multipart("multipart/form-data; boundary=b1", body)
+            self.assertEqual(ctx.exception.status, 400)
+        for ctype in ("multipart/form-data", "multipart/mixed; boundary=b1", "application/json"):
+            with self.subTest(ctype=ctype), self.assertRaises(relay.Rejected) as ctx:
+                relay.parse_multipart(ctype, quoted)
+            self.assertEqual(ctx.exception.status, 415)
+
     def test_chunked_reader(self):
         ok = io.BytesIO(b"4;ext=1\r\nWiki\r\n5\r\npedia\r\n0\r\nX-Trailer: 1\r\n\r\n")
         self.assertEqual(relay.read_chunked(ok, 100), b"Wikipedia")

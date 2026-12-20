@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/diagrams/banner.svg" alt="apps, stage 4 of 4 of Starktastic Homelab: every workload on the cluster, discovered from Git and synced by Argo CD. 77 apps, 62 services, 4 sync waves, 22 ADRs, 6 workflows.">
+  <img src="docs/diagrams/banner.svg" alt="apps, stage 4 of 4 of Starktastic Homelab: every workload on the cluster, discovered from Git and synced by Argo CD. 77 apps, 62 services, 4 sync waves, 22 ADRs, 7 workflows.">
 </p>
 
 <p align="center">
@@ -175,6 +175,7 @@ pings healthchecks.io, which sends mail when the pings stop, so a dead Alertmana
 | `refresh.yaml` | push to `main`, manual | On the self-hosted runner: finds the apps a commit touched and runs `argocd app get --refresh` for them. It never syncs |
 | `format.yaml` | pull request | Prettier for YAML and JSON, shfmt for shell; commits the result to the branch |
 | `image-scan.yml` | Mondays 06:00 UTC, manual | Trivy over every image a `values.yaml` references; findings go to the Security tab and never block a merge |
+| `jellyfin-plugins.yaml` | daily 04:17 UTC, push to `main`, manual | On the self-hosted runner: reads the installed Jellyfin plugins, opens a bot PR when `services/media/jellyfin/plugins.yaml` drifts, and keeps one issue listing hand-updated plugins that have a newer build |
 | `readme-images.yml` | pull request that touches Markdown or `docs/diagrams/` | Checks that every image a Markdown file references exists |
 | `storage-dispatch.yaml` | push to `main` that changes `retained-volumes.json` | Sends `storage-changed` to ansible, so the storage VM reconciles now instead of at the next hourly run (ADR 0017) |
 

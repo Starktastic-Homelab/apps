@@ -4,7 +4,7 @@ controllers:
       main:
         image:
           repository: mpepping/cyberchef
-          tag: latest@sha256:8787325afa7878d2f067af388307a8f94be984ef1a42bc9f88c9c10a9b78f62b
+          tag: latest@sha256:c33485d5c4bf7562edf28a3e8c65c52feee82329e7e8480d1491e26ca5cadbe1
         probes:
           liveness:
             enabled: true

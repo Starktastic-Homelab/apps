@@ -108,7 +108,8 @@ Changing a contract means changing both sides together; see `../CLAUDE.md`.
   group in `services/operations/kube-prometheus-stack/manifests/custom-rules.yaml` alerts on them.
 - ↔ ansible: `scripts/sealed-secrets-cert.pem` (ansible seeds the key and pins this file by SHA), worker
   labels, the storage VM inventory (`infrastructure/base-configs/files/retained-volumes.json`) and its alerts
-  (`services/operations/kube-prometheus-stack/manifests/storage-vm.yaml`), the
+  (`services/operations/kube-prometheus-stack/manifests/storage-vm.yaml`), the pve node-exporter target and
+  homelab-backup's textfile metrics (`services/operations/kube-prometheus-stack/manifests/pve.yaml`), the
   `infrastructure/base-configs/templates/cert-backup` layout, NFS in `templates/globals.yaml`.
 
 ## Git

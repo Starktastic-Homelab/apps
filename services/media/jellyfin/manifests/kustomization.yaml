@@ -5,6 +5,7 @@ resources:
   - jellyfin-ldap-sync-secret.yaml
   - ldap-library-sync.yaml
   - pip-cache-pvc.yaml
+  - start-page-route.yaml
 
 configMapGenerator:
   - name: jellyfin-ldap-sync

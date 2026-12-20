@@ -192,7 +192,7 @@ def fetch_catalogue(url, server, timeout=30):
     try:
         data = json.loads(body)
     except ValueError:
-        # intro-skipper sends a version it has no manifest for to its GitHub page
+        # some catalogues send a Jellyfin version they have no manifest for to an HTML page
         raise CatalogueError(f"not JSON (answered from {final_url})") from None
     if not isinstance(data, list):
         raise CatalogueError("not a list of plugins")
@@ -294,7 +294,13 @@ def sync(snap, values, old_text, fetch):
     """(plugins.yaml text, PR body, update issue body or "") for a live snapshot. A CatalogueError propagates."""
     server = image_version(values)
     get = cached(fetch, server)
-    entries = build_inventory(snap, {url: get(url) for url in snap["catalogues"]})
+    catalogues = {}
+    for url in snap["catalogues"]:
+        try:
+            catalogues[url] = get(url)
+        except CatalogueError as error:
+            raise CatalogueError(f"catalogue {url}: {error}") from None
+    entries = build_inventory(snap, catalogues)
     updates = available_updates(entries, server, fetch=lambda url, _server: get(url))
     old = load_inventory(old_text) if old_text is not None else []
     body = (

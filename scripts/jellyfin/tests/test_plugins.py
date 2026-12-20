@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -366,6 +367,27 @@ class CheckPrTests(unittest.TestCase):
         failures, _ = plugins.check_pr(self.V124, self.V124, "- name: x\n", self.INV, explode)
         self.assertEqual(len(failures), 1)
         self.assertIn("needs exactly the keys", failures[0])
+
+
+class FixPassTests(unittest.TestCase):
+    def test_sync_names_the_catalogue_that_failed(self):
+        snap = {"plugins": [{"guid": G1, "name": "One", "version": "1.0.0.0", "autoUpdate": False}], "catalogues": [A]}
+        with self.assertRaises(plugins.CatalogueError) as caught:
+            plugins.sync(snap, values("12.4ubu2604-ls63"), None, Fake(down=[A]))
+        self.assertEqual(str(caught.exception), f"catalogue {A}: down")
+
+    def test_scripts_name_no_plugin(self):
+        """Ben's rule: plugin names, GUIDs and catalogue URLs live in plugins.yaml only, never in the code."""
+        def norm(text):
+            return re.sub(r"[^a-z0-9]", "", text.lower())
+
+        entries = plugins.load_inventory(Path("services/media/jellyfin/plugins.yaml").read_text())
+        needles = {norm(value) for e in entries for value in [e["name"], e["guid"], *e["catalogues"]]}
+        for path in ("scripts/jellyfin/plugins.py", "scripts/check-jellyfin-compat.py",
+                     ".github/workflows/jellyfin-plugins.yaml"):
+            source = norm(Path(path).read_text())
+            with self.subTest(path=path):
+                self.assertEqual(sorted(n for n in needles if n in source), [])
 
 
 if __name__ == "__main__":

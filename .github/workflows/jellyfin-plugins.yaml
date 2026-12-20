@@ -115,7 +115,9 @@ jobs:
           file=services/media/jellyfin/plugins.yaml
           title="chore(jellyfin): sync plugins.yaml from production"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          open=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          # --head matches the branch name only: skip a fork's PR that uses the same name.
+          open=$(gh pr list --head "$branch" --state open --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
           # porcelain, not git diff: git diff misses a file that main no longer has.
           if [ -z "$(git status --porcelain -- "$file")" ]; then
             echo "plugins.yaml on main matches production"
@@ -152,7 +154,11 @@ jobs:
           open=$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')
           if [ -s "$RUNNER_TEMP/updates.md" ]; then
             if [ -n "$open" ]; then
-              gh issue edit "$open" --body-file "$RUNNER_TEMP/updates.md"
+              # An edit notifies nobody, so a changed list also gets a comment.
+              if [ "$(gh issue view "$open" --json body --jq .body)" != "$(cat "$RUNNER_TEMP/updates.md")" ]; then
+                gh issue edit "$open" --body-file "$RUNNER_TEMP/updates.md"
+                gh issue comment "$open" --body "The list of plugin updates changed ($run_url)."
+              fi
             else
               gh issue create --title "Jellyfin plugin updates available" --label "$label" \
                 --body-file "$RUNNER_TEMP/updates.md"

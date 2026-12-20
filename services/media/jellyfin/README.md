@@ -231,6 +231,14 @@ time they opened Jellyfin. When adding a user:
 The Seerr permission audit (same tab, **Run Audit**) should flag only "can only
 see own requests" for ordinary users, and "not linked" for the blocked ones.
 
+JE adds its script to the start page as Jellyfin sends it, while `index.html` on
+disk keeps its old date. A browser that had saved the start page before JE asked
+whether it had changed, got 304 and kept the page without JE, even after a hard
+reload (seen 2026-12-20). `manifests/start-page-route.yaml` deletes those
+request headers (`If-Modified-Since`, `If-None-Match`) on `/web/` and
+`/web/index.html` only, so the start page always arrives whole. It copies the
+ingress-chart route's middlewares; change both together, and remove it with JE.
+
 Rollback: disable the plugin in **Dashboard → Plugins** and restart Jellyfin.
 Its settings stay in `/config/data/plugins/configurations/` for a re-enable.
 

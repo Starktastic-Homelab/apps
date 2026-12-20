@@ -1,0 +1,39 @@
+# Jellyfin Enhanced adds its script to the start page as Jellyfin sends it, but index.html on disk keeps its old
+# date, so Jellyfin answers a browser's "changed since?" check with 304 and the browser keeps the copy it saved before
+# JE: no JE, even after a hard reload (seen 2026-12-20). Deleting the two check headers on the start page alone makes
+# Jellyfin always send the current page (5.6 KB); scripts and images keep their caching. Same middlewares as the
+# ingress-chart route otherwise (change both together); the longer rule wins in Traefik. Remove with JE.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: jellyfin-fresh-start-page
+  namespace: media
+spec:
+  headers:
+    # An empty value deletes the header.
+    customRequestHeaders:
+      If-Modified-Since: ""
+      If-None-Match: ""
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: jellyfin-start-page
+  namespace: media
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`benplus.app`) && (Path(`/web/`) || Path(`/web/index.html`))
+      kind: Rule
+      services:
+        - name: jellyfin-main
+          port: 8096
+      middlewares:
+        - name: crowdsec-bouncer
+          namespace: traefik-system
+        - name: jellyfin-fresh-start-page
+  tls:
+    store:
+      name: default
+      namespace: traefik-system

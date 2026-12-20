@@ -1,11 +1,11 @@
-"""Write-only meal relay: food entries into Nocturne, meal photos into Immich (ADR 0025).
+"""Write-only meal relay: food entries into Nocturne (ADR 0025).
 
-Two doors, each with its own token, behind a Cloudflare Tunnel and a Cloudflare Access service token at the edge.
-The relay never reads the `Authorization` header, which carries the Access token.
+One door, behind a Cloudflare Tunnel and a Cloudflare Access service token at the edge. The relay never reads the
+`Authorization` header, which carries the Access token.
 
 POST /mcp (token MCP_TOKEN in `x-api-key`): an MCP server (Streamable HTTP, JSON answers, stateless) for a claude.ai
-custom connector. Its one tool, `log_meal`, writes one Nocturne connector food entry:
-  entry_id     required  fixed id from the caller; a retry with the same id updates the entry, never duplicates it
+custom connector. Its one tool, `log_meal`, writes one Nocturne connector food entry and one timeline note:
+  entry_id     required  fixed id from the caller; a retry with the same id updates both records, never duplicates them
   description  required  what was eaten, up to 500 characters
   carbs_low    required  whole grams, the low end of the estimate
   carbs_high   required  whole grams, the high end of the estimate
@@ -16,24 +16,14 @@ adds to carbs on board: Nocturne only suggests it as a match for a pump carb ent
 and accepting the match adds the food as a breakdown line under that entry without changing its grams. A timeline
 note with the same id makes the meal visible on the chart at once; both writes upsert on the id.
 
-POST /v1/photos (token PHOTO_TOKEN in `x-api-key`), multipart/form-data, for an iOS Shortcut:
-  photo        required  one JPEG, PNG, HEIC or WebP file, up to 15 MiB
-  taken_at     optional  ISO 8601 with an offset, within the last 7 days; default now
-The photo is uploaded as the Immich user `meals` and added to its Meals album, which is shared with Ben, so it never
-lands in his own library. Immich dedupes by checksum, so a retry re-adds the same asset.
-
-Answers carry ok/error and the entry id only, never upstream data: there is no read route or read tool.
+Answers carry ok/error and the entry id only, never upstream data: there is no read tool.
 GET /healthz is for the kubelet probes. Standard library only: it runs from a ConfigMap on the stock python image.
 """
 
-import email.message
-import email.parser
-import email.policy
 import hmac
 import json
 import os
 import re
-import secrets
 import sys
 import threading
 import time
@@ -43,24 +33,16 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MAX_BODY = 16 * 1024 * 1024
 MAX_MCP_BODY = 64 * 1024
-MAX_PHOTO = 15 * 1024 * 1024
 MAX_DESCRIPTION = 500  # Nocturne Food.Name
 MAX_MEAL_NAME = 50  # Nocturne ConnectorFoodEntry.MealName
 MAX_CARBS = 400
 MEAL_WINDOW = timedelta(hours=48)
-PHOTO_WINDOW = timedelta(days=7)
 FUTURE_SKEW = timedelta(minutes=15)
 ENTRY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,99}$")
 UPSTREAM_TIMEOUT = 30
 MCP_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 SERVER_INFO = {"name": "meal-relay", "version": "2.1.0"}
-PHOTO_TYPES = (
-    (b"\xff\xd8\xff", "image/jpeg", "jpg"),
-    (b"\x89PNG\r\n\x1a\n", "image/png", "png"),
-)
-
 LOG_MEAL_TOOL = {
     "name": "log_meal",
     "title": "Log a meal",
@@ -117,18 +99,6 @@ LOG_MEAL_TOOL = {
         "openWorldHint": False,
     },
 }
-
-
-def photo_type(data):
-    """(content type, extension) by magic bytes, or None."""
-    for magic, ctype, ext in PHOTO_TYPES:
-        if data.startswith(magic):
-            return ctype, ext
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp", "webp"
-    if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1", b"msf1", b"heim", b"heis"):
-        return "image/heic", "heic"
-    return None
 
 
 class Rejected(Exception):
@@ -210,67 +180,6 @@ def parse_meal(args, now):
     }
 
 
-def parse_multipart(content_type, body):
-    """{name: str} fields and {name: (filename, bytes)} files. Raises Rejected on a malformed body.
-
-    Works on the bytes with find() and one slice per part: email.parser would decode a 15 MiB photo to a str and copy
-    it several times, past the pod's memory limit."""
-    ctype = email.message.Message()
-    ctype["content-type"] = content_type
-    boundary = ctype.get_param("boundary")
-    if ctype.get_content_type() != "multipart/form-data" or not isinstance(boundary, str) or not boundary:
-        raise Rejected(415, "multipart/form-data required")
-    delim = b"--" + boundary.encode("latin-1", "replace")
-    fields, files = {}, {}
-    pos = body.find(delim)
-    if pos < 0:
-        raise Rejected(400, "malformed multipart body")
-    pos += len(delim)
-    while not body.startswith(b"--", pos):
-        if not body.startswith(b"\r\n", pos):
-            raise Rejected(400, "malformed multipart body")
-        head_end = body.find(b"\r\n\r\n", pos + 2, pos + 2 + 8192)
-        data_end = body.find(b"\r\n" + delim, head_end + 4) if head_end >= 0 else -1
-        if data_end < 0:
-            raise Rejected(400, "malformed multipart body")
-        head = email.parser.HeaderParser(policy=email.policy.HTTP).parsestr(
-            body[pos + 2 : head_end].decode("utf-8", "replace") + "\r\n\r\n"
-        )
-        data = body[head_end + 4 : data_end]
-        pos = data_end + 2 + len(delim)
-        name = head.get_param("name", header="content-disposition")
-        if not isinstance(name, str) or not name or name in fields or name in files:
-            raise Rejected(400, "unnamed or repeated form field")
-        filename = head.get_filename()
-        if filename is not None:
-            files[name] = (filename, data)
-        else:
-            try:
-                fields[name] = data.decode("utf-8").strip()
-            except UnicodeDecodeError:
-                raise Rejected(400, f"{name} is not UTF-8") from None
-    return fields, files
-
-
-def parse_photo(fields, files, now):
-    """The validated photo upload as a dict. Raises Rejected with the first problem found."""
-    unknown = (set(fields) - {"taken_at"}) | (set(files) - {"photo"})
-    if unknown:
-        raise Rejected(400, "unknown field: " + ", ".join(sorted(unknown)))
-    if "photo" not in files:
-        raise Rejected(400, "photo is required")
-    data = files["photo"][1]
-    if not data:
-        raise Rejected(400, "photo is empty")
-    if len(data) > MAX_PHOTO:
-        raise Rejected(413, "photo is over 15 MiB")
-    kind = photo_type(data)
-    if kind is None:
-        raise Rejected(415, "photo must be JPEG, PNG, HEIC or WebP")
-    taken = parse_time(fields["taken_at"], "taken_at", now, PHOTO_WINDOW) if fields.get("taken_at") else now
-    return {"data": data, "type": kind[0], "ext": kind[1], "taken_at": taken.astimezone(timezone.utc)}
-
-
 def iso(dt):
     return dt.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -332,26 +241,10 @@ def nocturne_import(meal, source, now):
     ]
 
 
-def multipart_body(fields, file_field, filename, ctype, data):
-    boundary = "meal-relay-" + secrets.token_hex(16)
-    out = []
-    for name, value in fields.items():
-        out.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
-    out.append(
-        f'--{boundary}\r\nContent-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
-        f"Content-Type: {ctype}\r\n\r\n".encode()
-    )
-    out += [data, f"\r\n--{boundary}--\r\n".encode()]
-    return b"".join(out), f"multipart/form-data; boundary={boundary}"
-
-
 class Upstreams:
     def __init__(self, env, opener=urllib.request.urlopen):
         self.nocturne_url = env["NOCTURNE_URL"].rstrip("/")
         self.nocturne_token = env["NOCTURNE_TOKEN"]
-        self.immich_url = env["IMMICH_URL"].rstrip("/")
-        self.immich_key = env["IMMICH_API_KEY"]
-        self.album = env["IMMICH_ALBUM_ID"]
         self.source = env.get("CONNECTOR_SOURCE", "claude-meals")
         self.opener = opener
 
@@ -389,35 +282,6 @@ class Upstreams:
         if not isinstance(note, dict) or not note.get("id"):
             raise UpstreamError("nocturne stored no note")
 
-    def upload_photo(self, photo):
-        """'uploaded' or 'duplicate'."""
-        when = iso(photo["taken_at"])
-        name = f"meal-{photo['taken_at'].strftime('%Y%m%dT%H%M%SZ')}.{photo['ext']}"
-        body, ctype = multipart_body(
-            {"fileCreatedAt": when, "fileModifiedAt": when, "filename": name},
-            "assetData",
-            name,
-            photo["type"],
-            photo["data"],
-        )
-        status, asset = self._call(
-            "immich", "POST", f"{self.immich_url}/assets", {"x-api-key": self.immich_key, "Content-Type": ctype}, body
-        )
-        if not isinstance(asset, dict) or not asset.get("id"):
-            raise UpstreamError("immich returned no asset id")
-        _, added = self._call(
-            "immich",
-            "PUT",
-            f"{self.immich_url}/albums/{self.album}/assets",
-            {"x-api-key": self.immich_key, "Content-Type": "application/json"},
-            json.dumps({"ids": [asset["id"]]}).encode(),
-        )
-        item = added[0] if isinstance(added, list) and added else {}
-        if not (item.get("success") or item.get("error") == "duplicate"):
-            raise UpstreamError("immich did not add the photo to the album")
-        return "duplicate" if status == 200 else "uploaded"
-
-
 def rpc_error(rid, code, message):
     return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
 
@@ -436,9 +300,9 @@ def tool_result(text, ok, entry_id=None):
 
 class Relay:
     def __init__(self, env, upstreams=None, clock=time.monotonic, now=lambda: datetime.now(timezone.utc)):
-        self.tokens = {"/mcp": env["MCP_TOKEN"].encode(), "/v1/photos": env["PHOTO_TOKEN"].encode()}
-        if any(len(t) < 32 for t in self.tokens.values()) or len(set(self.tokens.values())) != 2:
-            raise SystemExit("MCP_TOKEN and PHOTO_TOKEN must differ and be at least 32 characters")
+        self.tokens = {"/mcp": env["MCP_TOKEN"].encode()}
+        if len(self.tokens["/mcp"]) < 32:
+            raise SystemExit("MCP_TOKEN must be at least 32 characters")
         self.upstreams = upstreams or Upstreams(env)
         self.now = now
         per_minute, per_hour = int(env.get("RATE_PER_MINUTE", "6")), int(env.get("RATE_PER_HOUR", "30"))
@@ -469,7 +333,7 @@ class Relay:
             if not self.bad_auth.allow():
                 return 429, {"ok": False, "error": "too many failed attempts"}
             return 401, {"ok": False, "error": "unauthorized"}
-        limit = MAX_MCP_BODY if path == "/mcp" else MAX_BODY
+        limit = MAX_MCP_BODY
         encoding = (headers.get("transfer-encoding") or "").strip().lower()
         if encoding and encoding != "chunked":
             return 400, {"ok": False, "error": "unsupported Transfer-Encoding"}
@@ -487,22 +351,7 @@ class Relay:
             body = read_body(length, limit)
         except Rejected as r:
             return r.status, {"ok": False, "error": r.error}
-        if path == "/mcp":
-            return self._mcp(body)
-        return self._photo(headers, body)
-
-    def _photo(self, headers, body):
-        if not self._write_budget("/v1/photos"):
-            return 429, {"ok": False, "error": "rate limited"}
-        try:
-            photo = parse_photo(*parse_multipart(headers.get("content-type") or "", body), self.now())
-        except Rejected as r:
-            return r.status, {"ok": False, "error": r.error}
-        with self.write_lock:
-            try:
-                return 200, {"ok": True, "photo": self.upstreams.upload_photo(photo)}
-            except UpstreamError as e:
-                return 502, {"ok": False, "error": str(e)}
+        return self._mcp(body)
 
     def _mcp(self, body):
         if not self.mcp_requests.allow():
@@ -591,7 +440,7 @@ def log_line(method, path, status, ms, body):
         detail = {"ok": False, "error": detail["error"].get("message")}
     return (
         f"{method} {path} {status} {ms}ms ok={detail.get('ok', '-')} entry={detail.get('entry_id', '-')}"
-        f" photo={detail.get('photo', '-')} error={detail.get('error', '-')}"
+        f" error={detail.get('error', '-')}"
     )
 
 

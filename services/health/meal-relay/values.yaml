@@ -20,20 +20,15 @@ controllers:
         command: [python3, -I, -B, -u, /app/relay.py]
         env:
           NOCTURNE_URL: http://nocturne.health:8080
-          IMMICH_URL: http://immich-main.media:2283/api
-          # The Meals album, owned by the Immich user meals and shared with Ben as viewer (made 2026-12-15).
-          IMMICH_ALBUM_ID: 73850e50-28d4-47b6-850c-cd2cdb0d70a8
           CONNECTOR_SOURCE: claude-meals
-          # Write budgets per door (log_meal calls, photo uploads); MCP protocol chatter has its own.
+          # Write budget for log_meal calls; MCP protocol chatter has its own.
           RATE_PER_MINUTE: "6"
           RATE_PER_HOUR: "30"
           MCP_REQUESTS_PER_HOUR: "300"
           BAD_AUTH_PER_HOUR: "10"
         envFrom:
-          # MCP_TOKEN (x-api-key of the claude.ai connector, POST /mcp), PHOTO_TOKEN (x-api-key of the
-          # iOS Shortcut, POST /v1/photos), NOCTURNE_TOKEN (direct grant meal-logging: treatments.readwrite
-          # + food.readwrite, 24-hour reads) and IMMICH_API_KEY (user meals: asset.upload, album.read,
-          # albumAsset.create).
+          # MCP_TOKEN (x-api-key of the claude.ai connector, POST /mcp) and NOCTURNE_TOKEN (direct grant
+          # meal-logging: treatments.readwrite + food.readwrite, 24-hour reads).
           - secretRef:
               name: meal-relay-secret
         securityContext:
@@ -47,8 +42,8 @@ controllers:
             cpu: 10m
             memory: 32Mi
           limits:
-            # A 15 MiB photo peaked under 70 MiB above idle in a test (body, slice, Immich upload body).
-            memory: 192Mi
+            # Bodies are capped at 64 KiB.
+            memory: 128Mi
         probes:
           liveness: &probe
             enabled: true

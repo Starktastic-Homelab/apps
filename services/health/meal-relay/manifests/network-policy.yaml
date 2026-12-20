@@ -6,7 +6,7 @@ metadata:
   name: meal-relay
   namespace: health
   annotations:
-    comment: Only the tunnel reaches the relay; the relay reaches only Nocturne's API, Immich and DNS (ADR 0025)
+    comment: Only the tunnel reaches the relay; the relay reaches only Nocturne's API and DNS (ADR 0025)
 spec:
   podSelector:
     matchLabels:
@@ -35,18 +35,6 @@ spec:
               app.kubernetes.io/controller: main
       ports:
         - port: 8080
-          protocol: TCP
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: media
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: immich
-              app.kubernetes.io/instance: immich
-              app.kubernetes.io/controller: main
-      ports:
-        - port: 2283
           protocol: TCP
     - to:
         - namespaceSelector:

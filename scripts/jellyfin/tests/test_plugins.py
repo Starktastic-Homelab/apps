@@ -219,6 +219,11 @@ class FetchTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(plugins.CatalogueError):
                 plugins.fetch_catalogue(url, (12, 4, 0, 0))
 
+    def test_fetch_names_where_a_non_json_answer_came_from(self):
+        with self.assertRaises(plugins.CatalogueError) as caught:
+            plugins.fetch_catalogue(f"{self.url}/notjson", (12, 4, 0, 0))
+        self.assertEqual(str(caught.exception), f"not JSON (answered from {self.url}/notjson)")
+
 
 class BumpTests(unittest.TestCase):
     def test_bump_passes_when_every_plugin_has_a_fitting_build(self):
@@ -318,6 +323,49 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out.getvalue().count("\n"), 1)
         self.assertEqual(json.loads(out.getvalue()), plugins.snapshot(text, REPOS_XML))
+
+
+def explode(_url, _server):
+    raise AssertionError("catalogue fetched")
+
+
+class CheckPrTests(unittest.TestCase):
+    V124 = values("12.4ubu2604-ls63")
+    INV = plugins.dump_inventory([entry("One", G1, "2.0.0.0", True, [A])])
+
+    def test_check_pr_skips_catalogues_without_version_change(self):
+        self.assertEqual(plugins.check_pr(self.V124, self.V124, self.INV, self.INV, explode),
+                         ([], ["No Jellyfin version change: plugin catalogues not fetched"]))
+
+    def test_check_pr_rebuild_only_tag_bump_does_not_fetch(self):
+        failures, _ = plugins.check_pr(values("12.4ubu2604-ls64"), self.V124, self.INV, self.INV, explode)
+        self.assertEqual(failures, [])
+
+    def test_check_pr_new_inventory_validates_shape_only(self):
+        failures, notes = plugins.check_pr(self.V124, self.V124, self.INV, None, explode)
+        self.assertEqual(failures, [])
+        self.assertTrue(notes[0].startswith("plugins.yaml changed: 1 plugins"), notes)
+        self.assertEqual(notes[1], f"One 2.0.0.0: {A}")
+
+    def test_check_pr_checks_catalogues_on_version_change(self):
+        fake = Fake()
+        inventory = plugins.dump_inventory([entry("One", G1, "2.0.0.0", True, [A]), entry("Two", G2, "5.0.0.0", True, [A])])
+        failures, notes = plugins.check_pr(values("12.5ubu2604-ls1"), self.V124, inventory, inventory, fake)
+        self.assertEqual(failures, ["Two: no build for Jellyfin 12.5.0 (newest targets 13.0.0.0)"])
+        self.assertEqual(notes[0], "Jellyfin 12.4.0 → 12.5.0: checked 2 plugins against their catalogues")
+        self.assertEqual({server for _url, server in fake.calls}, {(12, 5, 0, 0)})
+
+    def test_check_pr_missing_main_values_counts_as_change(self):
+        fake = Fake()
+        failures, notes = plugins.check_pr(self.V124, None, self.INV, self.INV, fake)
+        self.assertEqual(failures, [])
+        self.assertEqual(notes[0], "Jellyfin new → 12.4.0: checked 1 plugins against their catalogues")
+        self.assertTrue(fake.calls)
+
+    def test_check_pr_reports_shape_errors(self):
+        failures, _ = plugins.check_pr(self.V124, self.V124, "- name: x\n", self.INV, explode)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("needs exactly the keys", failures[0])
 
 
 if __name__ == "__main__":

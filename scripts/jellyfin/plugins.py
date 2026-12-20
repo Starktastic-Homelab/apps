@@ -183,12 +183,17 @@ def fetch_catalogue(url, server, timeout=30):
     request = urllib.request.Request(url, headers={"User-Agent": f"Jellyfin-Server/{version_text(server)}"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read())
+            body, final_url = response.read(), response.geturl()
     except urllib.error.HTTPError as error:
         error.close()
         raise CatalogueError(f"HTTP {error.code}") from None
     except (OSError, http.client.HTTPException, ValueError) as error:
         raise CatalogueError(str(error) or type(error).__name__) from error
+    try:
+        data = json.loads(body)
+    except ValueError:
+        # intro-skipper sends a version it has no manifest for to its GitHub page
+        raise CatalogueError(f"not JSON (answered from {final_url})") from None
     if not isinstance(data, list):
         raise CatalogueError("not a list of plugins")
     return data
@@ -306,6 +311,29 @@ def sync(snap, values, old_text, fetch):
         )
     return dump_inventory(entries), body, issue
 
+
+def check_pr(values_pr, values_main, inventory_text, inventory_main_text, fetch):
+    """(failures, notes) for a PR: catalogues are fetched only when the PR changes Jellyfin's version."""
+    try:
+        entries = load_inventory(inventory_text)
+        server = image_version(values_pr)
+    except ValueError as error:
+        return [str(error)], []
+    try:
+        main_server = image_version(values_main) if values_main is not None else None
+    except ValueError:
+        main_server = None
+    if main_server != server:
+        before = version_text(main_server) if main_server else "new"
+        failures, notes = check_bump(entries, server, fetch)
+        return failures, [
+            f"Jellyfin {before} → {version_text(server)}: checked {len(entries)} plugins against their catalogues"
+        ] + notes
+    if inventory_text == inventory_main_text:
+        return [], ["No Jellyfin version change: plugin catalogues not fetched"]
+    return [], [
+        f"plugins.yaml changed: {len(entries)} plugins, shape OK; catalogues not fetched (no Jellyfin version change)"
+    ] + [f"{e['name']} {e['version']}: {', '.join(e['catalogues']) or 'no catalogue'}" for e in entries]
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

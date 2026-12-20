@@ -154,7 +154,8 @@ The Intro Skipper feed selects its manifest using Jellyfin's server version.
 Production has moved on since: Jellyfin's daily plugin updater installed File
 Transformation 3.0.3.0 on 2026-10-29 and Intro Skipper 12.0.8.0 on 2026-11-23.
 Since 2026-12-19, automatic updates are off for these two third-party plugins
-(Ben's decision), so check a release before installing it by hand. The official
+(Ben's decision), and since 2026-12-20 for Jellyfin Enhanced too, so check a
+release before installing it by hand. The official
 plugins still update themselves from the Jellyfin repository. Jellyfin 12.4 has
 no dashboard or API switch for this: it is `"autoUpdate"` in each plugin's
 `meta.json` under `/config/data/plugins/` on `jellyfin-iscsi`, read at startup.
@@ -165,6 +166,73 @@ full-scan results, direct play, forced VA-API transcoding, HDR tone mapping,
 subtitles, seeking, and the clients actually used. Record peak memory, not just
 idle usage; Jellyfin can run on either worker, so check both workers' headroom
 rather than extrapolating from a rehearsal worker.
+
+## Jellyfin Enhanced
+
+[Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced) 12.19.0.0
+was installed on 2026-12-20 from the plugin repository
+`https://raw.githubusercontent.com/n00bcodr/jellyfin-plugins/main/manifest.json`.
+It does not need File Transformation. In a rehearsal on the production image at
+4x CPU slowdown, posters on a 300-film grid appeared 0.13-0.37 s later than
+without it in back-to-back batches (0.23-0.37 s with the final settings); an
+interleaved comparison was too noisy to resolve this. Poster tags follow about a
+second after the posters.
+
+Everything not listed keeps the plugin's default. Most settings are server-wide
+and apply when saved. The playback and poster-tag rows (and
+`RemoveContinueWatchingEnabled`) are per-user: each user copies the admin value
+on first visit. To push a later change of one of those, use **Apply the above**
+in the card's banner, which copies only that setting. **Apply all plugin
+settings to every user** resets every personal JE preference except shortcuts,
+bookmarks and hidden items; it was pressed once, right after setup on
+2026-12-20.
+
+| Area | Setting | Value |
+|---|---|---|
+| Playback | `AutoResumeEnabled`, `SubtitleSyncButtonEnabled`, `JumpBackButtonEnabled`, `RandomUnwatchedOnly` | on |
+| Title page | `DEFAULT_REGION` | `IL` |
+| Title page | `RemoveContinueWatchingEnabled`, `ShowAwards` | on |
+| Title page | `TMDB_API_KEY` | Ben's TMDB key (typed in the admin page) |
+| Poster tags | `QualityTagsEnabled`, `LanguageTagsEnabled`, `RatingTagsEnabled` | on |
+| Pages | `CalendarPageEnabled`, `CalendarUseNativeTab`, `CalendarHighlightWatchedSeries`, `DownloadsPageEnabled`, `DownloadsUseNativeTab` | on |
+| Pages | `CalendarTimeFormat` | `17:00/17:30` |
+| Seerr | `JellyseerrEnabled`, `JellyseerrSearchExcludeLibraryItems`, `JellyseerrAvailablePosterLinksToJellyfin`, `ShowElsewhereOnJellyseerr`, `JellyseerrExcludeBlocklistedItems`, `JellyseerrShowReportButton`, `JellyseerrShowIssueIndicator` | on |
+| Seerr | `JellyseerrUrls` | `http://seerr.media:5055` (the English Seerr only) |
+| Seerr | `JellyseerrUrlMappings` | `https://benplus.app\|https://request.benplus.app` |
+| Seerr | `JellyseerrApiKey` | the English Seerr's key (typed in the admin page) |
+| Seerr | `JellyseerrImportBlockedUsers` | Jellyfin IDs of the Russian-only users (no access to Movies, TV Shows or Anime) |
+| \*arr | `ArrLinksEnabled`, `ArrSearchEnabled` | on (links and search are admin-only) |
+| \*arr | Sonarr and Radarr instances | `sonarr`, `radarr`, `sonarr-ru`, `radarr-ru` at `http://<name>.media:8989` or `:7878`, each with its key and the URL mapping `https://benplus.app\|https://<name>.internal.starktastic.net`; no path mappings (all mount media at `/data`) |
+
+Deliberately left off: automatic user import, automatic season and movie
+requests, removing requests after watching, 4K and advanced request options,
+Seerr watchlist sync, Catch Up, Activity, Hidden content, Recommendations,
+Leaving soon, Spoiler Guard, maintenance mode, analytics, tag sync, \*arr
+manage, MDBList, reviews, native poster tags and the plugin's auto-skip
+(Jellyfin's own media-segment settings cover that). JE's watchlist sync stays
+off: its Jellyfin side is the Likes mark, which no Jellyfin client sets or shows
+without KefinTweaks. The household watchlist is a private "Watch later"
+playlist each user makes with **Add to playlist → New playlist** (Ben,
+2026-12-20); nothing is configured for it. The
+calendar hides titles that are in Jellyfin libraries the user
+cannot open; an upcoming title not yet in Jellyfin is judged by its Sonarr or
+Radarr folder, and shown to everyone when nothing else from that folder in the
+range is in Jellyfin. Its Agenda view has no pictures by design (Day, Week or
+Month with Cards or Backdrop has them).
+
+Automatic user import stays off because the blocked list does not update
+itself: a new Russian-only user would get an English Seerr account the first
+time they opened Jellyfin. When adding a user:
+
+1. Russian-only: open **Dashboard → Plugins → Jellyfin Enhanced → Seerr**,
+   select them under **Blocked Users** and save. Do this before any import.
+2. English: press **Import Users Now** on the same tab.
+
+The Seerr permission audit (same tab, **Run Audit**) should flag only "can only
+see own requests" for ordinary users, and "not linked" for the blocked ones.
+
+Rollback: disable the plugin in **Dashboard → Plugins** and restart Jellyfin.
+Its settings stay in `/config/data/plugins/configurations/` for a re-enable.
 
 ## Controlled production upgrade
 

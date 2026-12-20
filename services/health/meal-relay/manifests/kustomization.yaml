@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - meal-relay-secret.yaml
+  - meal-relay-tunnel.yaml
   - network-policy.yaml
 
 # The Deployment comes from app-template in another Argo source, so the name must

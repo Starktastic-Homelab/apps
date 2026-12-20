@@ -1,0 +1,13 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: meal-relay-tunnel
+  namespace: health
+spec:
+  encryptedData:
+    TUNNEL_TOKEN: AgA5s5h35l30MW7+4QfEAfB9xU1YpaQTA0SKjQKTODGYRj8n/Dihc/r7BhAa394wUAFUoe0ctJ4KxyOq2FTKLjKPq0Jle2YDbMSC6Pe+QOA1Mi48jbkrPmBbrb1DtZ+1e4W/+jw3Ubcd/Zvdx1aQQawOGvNWgoFHQk2UarigM/2O8SaR5nKZBz7s2oRGwEUYCQS2smOoEBv3bC0EtpR9seLn0Bpw3tGmkQbyBkljWzDPF8cdiGgiRmzZJWqIYfWFExEE3/KVa3+kYX84oZHwcIyHXD+LQ18G2/RLIgkEbF0yimr29g6Ui16bqZKoI5teihn7QKHkIoIVd9R0UnrCjnQcNmcB+oG+msiv55ZqGB1/WjJecQGaH+I/T7/XWfuYs9O6vwRZXkLz2vNzU0ECffYVqUlyLg1ykZNhz6KTIfwRUV8x+aury6Z5UIpZXuVrppNApV6LmYsi6scij2R5Ma+0gzXumYlYLOTrWPKQvMf0TWMCmXmwy8F9p0Ft6k3TODe9UOK/av1omWtK/iVaWxStajhdO/Kz+6T0U6fhEAhKo8CiaupJpNGBw6sHLek9h5iMiQTupA+ElNyIlUmmp7nUOLw/4cxL0bcOtU0H8A8VJAQKPTR/Icwxymt0vY2GsP/kgRE6VAxsde2mODrIL07VxcSgm0dDBruIz6Mj06JbekMwaoLFEnaC3cAvRmogkLJ8ADjprQ0/6trwDTaKm77dnqG0qCzWrcBHEXRMgmaIyt7IrlFoXa4RHacRX8+I7vopMWbF0lFeGEAPnE6dokXyRmzo9QsyFZXlHqX58qIkdkVFLZJvkmTibyFwW+1iEpbvM+RNNOivtHLtUR/Mllr2aRxx5vGpaocVS/+DGaJAzrqXoFk8A3BIi8oz5f/0BOghOuU13I4en8lJ4nuaLyhd0BqVmlo4Ogivttkdv6rlggfOEAFZ7pox
+  template:
+    metadata:
+      name: meal-relay-tunnel
+      namespace: health

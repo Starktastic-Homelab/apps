@@ -8,6 +8,9 @@ ArgoCD with a root app watching `bootstrap/`); the system overview is `../CLAUDE
 
 - ArgoCD deploys from `main`. `refresh.yaml` (push to `main`) only runs `argocd app get --refresh` for
   the apps a commit touched; it never syncs. A `[skip ci]` direct push also skips the refresh.
+- `jellyfin-plugins.yaml` (daily, push to `main`, dispatch) reads Jellyfin's plugins on the runner (`KUBECONFIG_RAW`),
+  keeps `services/media/jellyfin/plugins.yaml` current through bot PR `bot/jellyfin-plugins` (`ORG_DISPATCH_TOKEN`),
+  and opens the `jellyfin-plugin-update` issue.
 - cluster-apps use RollingSync (CRDs → foundation → controllers → services), which turns autosync and
   self-heal off, so drift doesn't heal by itself. base-configs and infra-configs keep autosync.
 - Every Application has `prune: true` plus the resources finalizer: deleting or renaming an app dir, or
@@ -34,7 +37,7 @@ python3 scripts/homepage/generate.py [--check|--inventory]   # PyYAML: pages fro
 python3 scripts/homepage/rendercheck/render_check.py [--serve]   # Docker + Playwright: both pages on a mock (ADR 0020)
 python3 scripts/homepage/make_icons.py        # Playwright: each page's PNG icon, after its favicon.svg changes
 python3 scripts/check-admin-gate.py --base origin/main --override-label admin-gate-removal-approved   # PyYAML + helm: ADR 0014 gate
-python3 scripts/check-jellyfin-compat.py      # PyYAML + helm + curl
+python3 scripts/check-jellyfin-compat.py      # PyYAML + helm + curl; fetches plugin catalogues when Jellyfin's version changes
 python3 scripts/check-argocd-notifications.py # PyYAML + helm: ntfy bodies stay valid JSON
 python3 scripts/check-alert-policy.py docker run --rm -i --network none --entrypoint promtool prom/prometheus:<ver>
 node scripts/check-linuxserver-tags.mjs       # offline assertion on renovate.json
@@ -97,7 +100,7 @@ Report what ran. The PR's ArgoCD diff preview is the review of record; renders d
 
 Changing a contract means changing both sides together; see `../CLAUDE.md`.
 
-- ← ansible: root app, ArgoCD settings, org secret `KUBECONFIG_RAW` (used by `refresh.yaml`). apps owns
+- ← ansible: root app, ArgoCD settings, org secret `KUBECONFIG_RAW` (used by `refresh.yaml` and `jellyfin-plugins.yaml`). apps owns
   `infrastructure/configs/templates/argocd/` (notifications ConfigMap and Secret).
 - ← ansible metrics: `roles/bootstrap_cluster/tasks/argocd.yml` enables the applicationset and
   notifications metrics Services and sets `controller.metrics.application.conditions: ComparisonError`.

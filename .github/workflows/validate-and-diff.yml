@@ -88,7 +88,10 @@ jobs:
         run: python3 scripts/check-admin-gate.py --base origin/main --override-label admin-gate-removal-approved
 
       - name: Check Jellyfin compatibility
-        run: python3 scripts/check-jellyfin-compat.py
+        run: |
+          pip install -r scripts/jellyfin/requirements.txt
+          python3 -m unittest discover -s scripts/jellyfin/tests -v
+          python3 scripts/check-jellyfin-compat.py
 
       - name: Check generated Homepage pages
         run: |

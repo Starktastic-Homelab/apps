@@ -1,0 +1,168 @@
+name: Jellyfin plugins
+
+# Keeps services/media/jellyfin/plugins.yaml equal to the plugins production runs, through a bot PR, and keeps one issue
+# listing hand-updated plugins (auto-update off) that have a newer build for the running Jellyfin. The read job holds
+# the cluster credential and only reads; the sync job holds the GitHub tokens and never reaches the cluster.
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  # GitHub drops scheduled runs; apps gets pushes most days, so this is the backstop.
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: jellyfin-plugins
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    name: Read production plugins
+    # Only code from main gets KUBECONFIG_RAW, also for a dispatch on another branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: self-hosted
+    timeout-minutes: 10
+    container:
+      image: buildpack-deps:scm
+    # Container-local /tmp, unlike ~ (the runner's shared _work/_temp/_github_home), is gone with the job.
+    env:
+      KUBECONFIG: /tmp/kubeconfig
+    outputs:
+      ready: ${{ steps.read.outputs.ready }}
+      snapshot: ${{ steps.read.outputs.snapshot }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Kubeconfig
+        env:
+          KUBECONFIG_RAW: ${{ secrets.KUBECONFIG_RAW }}
+        run: |
+          umask 077
+          printf '%s\n' "$KUBECONFIG_RAW" > "$KUBECONFIG"
+
+      - name: Setup Kubectl
+        uses: azure/setup-kubectl@v5.2.0
+        with:
+          version: 'latest'
+
+      - name: Read plugins
+        id: read
+        run: |
+          ready=$(kubectl -n media get deploy jellyfin -o jsonpath='{.status.readyReplicas}')
+          if [ "${ready:-0}" -lt 1 ]; then
+            echo "::notice::Jellyfin has no ready pod; plugin sync skipped"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Read-only: every plugin's meta.json and the catalogue list, nothing else from /config.
+          # shellcheck disable=SC2016 # $f expands in the Jellyfin container, not here
+          kubectl -n media exec deploy/jellyfin -c main -- \
+            sh -ec 'for f in /config/data/plugins/*/meta.json; do cat "$f"; printf "\n"; done' > /tmp/meta.txt
+          kubectl -n media exec deploy/jellyfin -c main -- \
+            sed -n '/<PluginRepositories>/,/<\/PluginRepositories>/p' /config/system.xml > /tmp/repos.xml
+          snapshot=$(python3 scripts/jellyfin/plugins.py snapshot /tmp/meta.txt /tmp/repos.xml)
+          { echo "ready=true"; printf 'snapshot=%s\n' "$snapshot"; } >> "$GITHUB_OUTPUT"
+
+  sync:
+    name: Sync plugins.yaml
+    needs: read
+    if: needs.read.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # A PR or push made with GITHUB_TOKEN would not run CI; ORG_DISPATCH_TOKEN's do (as in packer's build.yml).
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.ORG_DISPATCH_TOKEN }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Install PyYAML
+        run: pip install -r scripts/jellyfin/requirements.txt
+
+      - name: Build plugins.yaml
+        env:
+          SNAPSHOT: ${{ needs.read.outputs.snapshot }}
+        run: |
+          printf '%s' "$SNAPSHOT" > "$RUNNER_TEMP/snapshot.json"
+          python3 scripts/jellyfin/plugins.py sync "$RUNNER_TEMP/snapshot.json" \
+            --values services/media/jellyfin/values.yaml \
+            --inventory services/media/jellyfin/plugins.yaml \
+            --body "$RUNNER_TEMP/pr-body.md" --updates "$RUNNER_TEMP/updates.md"
+
+      - name: Open, update or close the sync PR
+        env:
+          GH_TOKEN: ${{ secrets.ORG_DISPATCH_TOKEN }}
+        run: |
+          branch=bot/jellyfin-plugins
+          file=services/media/jellyfin/plugins.yaml
+          title="chore(jellyfin): sync plugins.yaml from production"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # --head matches the branch name only: skip a fork's PR that uses the same name.
+          open=$(gh pr list --head "$branch" --state open --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
+          # porcelain, not git diff: git diff misses a file that main no longer has.
+          if [ -z "$(git status --porcelain -- "$file")" ]; then
+            echo "plugins.yaml on main matches production"
+            if [ -n "$open" ]; then
+              gh pr close "$open" --delete-branch --comment "Production matches main again ($run_url)."
+            fi
+            exit 0
+          fi
+          # Don't push the same file again every day: each push re-runs the PR's checks.
+          if [ -n "$open" ] && git fetch -q origin "$branch" && git diff --quiet FETCH_HEAD -- "$file"; then
+            echo "PR #$open already carries this plugins.yaml"
+            exit 0
+          fi
+          printf '\n[Sync run](%s)\n' "$run_url" >> "$RUNNER_TEMP/pr-body.md"
+          git config user.name "GitHub Actions (Jellyfin plugins)"
+          git config user.email "actions.jellyfin-plugins@github.com"
+          git switch -C "$branch"
+          git add "$file"
+          git commit -m "$title"
+          git push --force origin "$branch"
+          if [ -n "$open" ]; then
+            gh pr edit "$open" --body-file "$RUNNER_TEMP/pr-body.md"
+          else
+            gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/pr-body.md"
+          fi
+
+      - name: Open, update or close the update issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          label=jellyfin-plugin-update
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh label create "$label" --color FBCA04 --description "A hand-updated Jellyfin plugin has a newer build" --force
+          open=$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')
+          if [ -s "$RUNNER_TEMP/updates.md" ]; then
+            if [ -n "$open" ]; then
+              # An edit notifies nobody, so a changed list also gets a comment.
+              if [ "$(gh issue view "$open" --json body --jq .body)" != "$(cat "$RUNNER_TEMP/updates.md")" ]; then
+                gh issue edit "$open" --body-file "$RUNNER_TEMP/updates.md"
+                gh issue comment "$open" --body "The list of plugin updates changed ($run_url)."
+              fi
+            else
+              gh issue create --title "Jellyfin plugin updates available" --label "$label" \
+                --body-file "$RUNNER_TEMP/updates.md"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "No hand-updated plugin has a newer build now ($run_url)."
+          fi

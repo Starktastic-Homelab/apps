@@ -7,11 +7,15 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 from threading import Thread
 import urllib.error
 import urllib.request
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "jellyfin"))
+import plugins  # noqa: E402
 
 
 class ResponseHandler(BaseHTTPRequestHandler):
@@ -108,6 +112,28 @@ for dashboard in ("homepage-admin",):
     if not widgets or any(widget.get("version") != 2 for widget in widgets):
         failures.append(f"{dashboard}: all Jellyfin widgets must use numeric version: 2")
 
+
+
+def on_main(path):
+    result = subprocess.run(["git", "show", f"origin/main:{path}"], capture_output=True, text=True)
+    return result.stdout if result.returncode == 0 else None
+
+
+# Plugins: catalogues are fetched only when this PR changes Jellyfin's version (scripts/jellyfin/plugins.py).
+values_path, inventory_path = "services/media/jellyfin/values.yaml", "services/media/jellyfin/plugins.yaml"
+if not Path(inventory_path).exists():
+    failures.append(f"{inventory_path} is missing")
+else:
+    main_values = on_main(values_path)
+    plugin_failures, plugin_notes = plugins.check_pr(
+        yaml.safe_load(Path(values_path).read_text()),
+        yaml.safe_load(main_values) if main_values is not None else None,
+        Path(inventory_path).read_text(), on_main(inventory_path), plugins.fetch_catalogue,
+    )
+    for note in plugin_notes:
+        print(note)
+    failures += plugin_failures
+
 if failures:
     raise SystemExit("\n".join(failures))
-print("Jellyfin compatibility OK: authorization, readiness, and admin dashboard widgets")
+print("Jellyfin compatibility OK: authorization, readiness, admin dashboard widgets and plugins")

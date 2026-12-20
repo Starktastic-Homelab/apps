@@ -161,6 +161,27 @@ no dashboard or API switch for this: it is `"autoUpdate"` in each plugin's
 `meta.json` under `/config/data/plugins/` on `jellyfin-iscsi`, read at startup.
 A new version gets a new folder, so set the flag again after an upgrade.
 
+`plugins.yaml` lists the plugins production runs (not the ones bundled with the
+image). `.github/workflows/jellyfin-plugins.yaml` regenerates it every day and
+after each push to main: a job on the runner reads each plugin's `meta.json` and
+the catalogue list in `system.xml`, and when the result differs from main it
+opens or updates the PR "chore(jellyfin): sync plugins.yaml from production".
+Merging it records what already runs and deploys nothing, so merge it after
+installing or updating a plugin by hand (and set `autoUpdate` to false again in
+the new version's folder). The same run keeps one issue labelled
+`jellyfin-plugin-update` open while a plugin with auto-update off has a newer
+build for the running Jellyfin, and closes it when none is left.
+
+A PR that changes Jellyfin's version (not a rebuild-only tag change such as
+`-ls63` to `-ls64`) makes `scripts/check-jellyfin-compat.py` read each plugin's
+catalogue as the new version would, and fails when a plugin has no build for it.
+Catalogues answer by the server's version: IAmParadox27 has one File
+Transformation build per Jellyfin minor release (none for 12.5 on 2026-12-20),
+intro-skipper one manifest per major release. Wait for the build, or remove the
+plugin from production first so the next sync drops it from `plugins.yaml`;
+admin bypass is the emergency route. The check also prints which hand-updated
+plugins to update with the bump.
+
 Check local and LDAP administrator access, ordinary-user library restrictions,
 full-scan results, direct play, forced VA-API transcoding, HDR tone mapping,
 subtitles, seeking, and the clients actually used. Record peak memory, not just

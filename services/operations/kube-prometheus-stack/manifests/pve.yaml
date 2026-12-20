@@ -1,0 +1,69 @@
+# The Proxmox host's node-exporter (ansible role proxmox_node_exporter, MGMT address only) and homelab-backup's
+# textfile metrics (ansible role proxmox_backup). The target is a hand copy of ansible inventory/hosts.yml
+# proxmox_hosts.pve.ansible_host; scripts/check-alert-policy.py pins it.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: pve
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  jobName: pve
+  staticConfigs:
+    - targets: ["10.9.9.20:9100"]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pve
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: pve
+      rules:
+        - alert: PveExporterDown
+          expr: up{job="pve"} == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The Proxmox host is not being scraped"
+            description:
+              "Prometheus has not scraped node-exporter on pve (10.9.9.20:9100) for 10 minutes, so the crash-record and
+              backup alerts below are blind. Check prometheus-node-exporter.service on pve. A whole-host outage takes
+              Prometheus down too; the healthchecks.io checks are the witness for that."
+        - alert: PveKernelCrashRecord
+          expr: homelab_backup_crash_records{job="pve"} > 0
+          for: 1m
+          # Rides out one failed scrape instead of a false resolve and a new alert.
+          keep_firing_for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "pve rebooted after a kernel crash; host backups are off"
+            description:
+              '{{ $value }} kernel crash record(s) sit in /var/lib/systemd/pstore on pve. The host crashed and rebooted
+              itself, and homelab-backup refuses backup and maint until the record is read, copied off the host and
+              removed. Follow ansible docs/backup-and-restore.md, "After a kernel crash".'
+        - alert: PveBackupStale
+          # backup daily (30 h, matching healthchecks.io 1 d + 6 h grace), maint weekly (8 d 2 h), health hourly (3 h); or scraped with no success on file.
+          expr: |
+            time() - homelab_backup_last_success_timestamp_seconds{job="pve",mode="backup"} > 108000
+            or time() - homelab_backup_last_success_timestamp_seconds{job="pve",mode="maint"} > 705600
+            or time() - homelab_backup_last_success_timestamp_seconds{job="pve",mode="health"} > 10800
+            or absent(homelab_backup_last_success_timestamp_seconds{job="pve",mode="backup"}) and on() up{job="pve"} == 1
+            or absent(homelab_backup_last_success_timestamp_seconds{job="pve",mode="maint"}) and on() up{job="pve"} == 1
+            or absent(homelab_backup_last_success_timestamp_seconds{job="pve",mode="health"}) and on() up{job="pve"} == 1
+          for: 30m
+          keep_firing_for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "pve homelab-backup {{ $labels.mode }} has not succeeded on time"
+            description:
+              "homelab-backup {{ $labels.mode }} on pve has no recent run without problems. Read its PROBLEM lines:
+              journalctl -u homelab-backup@{{ $labels.mode }}.service. healthchecks.io emailed once when it failed; this
+              alert repeats daily until a clean run. See ansible docs/backup-and-restore.md."

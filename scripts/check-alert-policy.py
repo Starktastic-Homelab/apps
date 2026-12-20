@@ -573,6 +573,12 @@ for rule in pve.values():
     assert "for" in rule or not re.search(r"\babsent\(", rule["expr"]), rule["alert"]
 assert (pve["PveKernelCrashRecord"]["labels"]["severity"], pve["PveBackupStale"]["labels"]["severity"],
         pve["PveExporterDown"]["labels"]["severity"]) == ("critical", "warning", "warning")
+# One failed scrape empties a firing alert's expression for one evaluation; without keep_firing_for that resolves it
+# and its for: restarts, so ntfy shows a false "resolved" and a new alert 30 m later (the misleading "UP" email that
+# hid the 2026-12-17 crash). PveExporterDown is itself the outage signal and stays without it.
+assert pve["PveBackupStale"].get("keep_firing_for") == "10m", "PveBackupStale must ride out a failed scrape"
+assert pve["PveKernelCrashRecord"].get("keep_firing_for") == "10m", "PveKernelCrashRecord must ride out a failed scrape"
+assert "keep_firing_for" not in pve["PveExporterDown"]
 
 P = 'job="pve"'
 SUCCESS = "homelab_backup_last_success_timestamp_seconds"

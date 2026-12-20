@@ -38,6 +38,8 @@ spec:
         - alert: PveKernelCrashRecord
           expr: homelab_backup_crash_records{job="pve"} > 0
           for: 1m
+          # Rides out one failed scrape instead of a false resolve and a new alert.
+          keep_firing_for: 10m
           labels:
             severity: critical
           annotations:
@@ -56,6 +58,7 @@ spec:
             or absent(homelab_backup_last_success_timestamp_seconds{job="pve",mode="maint"}) and on() up{job="pve"} == 1
             or absent(homelab_backup_last_success_timestamp_seconds{job="pve",mode="health"}) and on() up{job="pve"} == 1
           for: 30m
+          keep_firing_for: 10m
           labels:
             severity: warning
           annotations:

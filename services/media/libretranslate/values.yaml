@@ -4,7 +4,7 @@ controllers:
       main:
         image:
           repository: libretranslate/libretranslate
-          tag: v1.10.0@sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2
+          tag: v1.11.0@sha256:0fc2e45e252c94adb64046e8f21a6635f860bdeceeff1a15283434a7b7f98c30
         # The entrypoint recycles each gunicorn worker every 250 requests (hardcoded), and the worker aborts on exit,
         # dropping a ~134 MiB core into /app each time (33 GiB on kube-worker-01 in 4 days). No core dumps here.
         command: ["/bin/sh", "-c", "ulimit -c 0 && exec ./scripts/entrypoint.sh"]

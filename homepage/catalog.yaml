@@ -832,23 +832,6 @@ tiles:
     monitorPath: /healthcheck
     icon: convertx.png
     description: File format converter
-  # Wedding RSVP (May 19, 2027): guests answer only through personal links, so the public host's / is the app's 404;
-  # the status dot checks /healthz instead. The admin site (answers, guest import, planner export) is admin only.
-  wedding-rsvp:
-    name: Wedding RSVP
-    audience: household
-    source: services/operations/wedding-rsvp
-    monitorPath: /healthz
-    icon: mdi-ring
-    description: Guest replies (personal links only)
-  wedding-rsvp-admin:
-    name: Wedding RSVP admin
-    icon: mdi-clipboard-list-outline
-    href: https://wedding-admin.internal.starktastic.net
-    description: Answers, guest import, planner export
-    siteMonitor: http://wedding-rsvp.operations:8080/healthz
-    namespace: operations
-    app: wedding-rsvp
   # ---- Apps extras (spec §8 step 2) ---------------------------------------------------------------------------
   # Widgets on keys admin already holds, or on endpoints that take none. As with Media and Pipeline, only the
   # live page proves them, and no alert rule covers these apps, so nothing here turns red. Admin only: a widget
@@ -2760,7 +2743,6 @@ pages:
               - pairdrop
               - ntfy
               - listmonk
-              - wedding-rsvp
           - name: Links
             style: row
             columns: 2
@@ -2901,8 +2883,6 @@ pages:
               - pairdrop
               - ntfy
               - listmonk
-              - wedding-rsvp
-              - wedding-rsvp-admin
           - name: Home
             items:
               - home-assistant

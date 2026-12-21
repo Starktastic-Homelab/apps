@@ -122,13 +122,6 @@ data:
           "role": "nocturne_web",
           "mode": "new",
           "passwordKey": "nocturne-web-password"
-        },
-        {
-          "id": "wedding-rsvp",
-          "database": "wedding_rsvp",
-          "role": "wedding_rsvp",
-          "mode": "new",
-          "passwordKey": "wedding-rsvp-password"
         }
       ]
     }
@@ -506,8 +499,8 @@ data:
     if __name__ == '__main__':
         raise SystemExit(main())
   encrypted-inputs-sha256: |-
-    a566d4dba65f660591d779b961b17e50db2894d18259ba52c185a73b8be84750
+    12b4e78e1f6193cfa431782034a47323827ad9c1ea73b86853ff4d0ebaf7a8dd
   job-template.json: |-
     {"apiVersion":"batch/v1","kind":"Job","metadata":{"annotations":{"argocd.argoproj.io/hook":"Sync","argocd.argoproj.io/hook-delete-policy":"BeforeHookCreation,HookSucceeded","argocd.argoproj.io/sync-wave":"1"},"name":"postgres-enrollment","namespace":"databases"},"spec":{"activeDeadlineSeconds":600,"backoffLimit":2,"template":{"metadata":{"labels":{"app.kubernetes.io/name":"postgres-enrollment"}},"spec":{"automountServiceAccountToken":false,"containers":[{"command":["/bin/sh","/scripts/enroll.sh","run"],"env":[{"name":"PGHOST","value":"postgres-postgresql.databases"},{"name":"PGPORT","value":"5432"},{"name":"PGUSER","value":"postgres"},{"name":"PGDATABASE","value":"postgres"}],"image":"postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58","name":"enroll","resources":{"limits":{"cpu":"500m","memory":"128Mi"},"requests":{"cpu":"100m","memory":"64Mi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true},"volumeMounts":[{"mountPath":"/config","name":"config","readOnly":true},{"mountPath":"/scripts","name":"scripts","readOnly":true},{"mountPath":"/credentials/admin","name":"admin","readOnly":true},{"mountPath":"/credentials/apps","name":"apps","readOnly":true},{"mountPath":"/tmp","name":"scratch"}]}],"restartPolicy":"Never","securityContext":{"fsGroup":1001,"runAsGroup":1001,"runAsNonRoot":true,"runAsUser":1001,"seccompProfile":{"type":"RuntimeDefault"}},"volumes":[{"configMap":{"defaultMode":292,"items":[{"key":"config.json","path":"config.json"}],"name":"postgres-enrollment-config"},"name":"config"},{"configMap":{"defaultMode":292,"items":[{"key":"enroll.sh","path":"enroll.sh"},{"key":"enroll.sql","path":"enroll.sql"},{"key":"schema.sql","path":"schema.sql"}],"name":"postgres-enrollment-config"},"name":"scripts"},{"name":"admin","secret":{"defaultMode":288,"items":[{"key":"postgres-password","path":"postgres-password"}],"secretName":"postgres-admin-secret"}},{"name":"apps","secret":{"defaultMode":288,"secretName":"postgres-enrollment-credentials"}},{"emptyDir":{"medium":"Memory","sizeLimit":"16Mi"},"name":"scratch"}]}}}}
   acceptance-generation: |-
-    0ecfbf7962d5b8c11a4a31eb0993413bad4d74d9c27ae5d225c1c47ad97a357e
+    cb450074af34aaff2da1b9ed65ef95a01843d849a8e38e60f04bbdea2af2853a

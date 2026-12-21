@@ -2635,22 +2635,6 @@ data:
               remap:
               - value: null
                 to: 0
-      - Wedding RSVP:
-          id: wedding-rsvp
-          icon: mdi-ring
-          description: Guest replies (personal links only)
-          href: https://wedding.starktastic.net
-          siteMonitor: http://wedding-rsvp.operations:8080/healthz
-          namespace: operations
-          app: wedding-rsvp
-      - Wedding RSVP admin:
-          id: wedding-rsvp-admin
-          icon: mdi-clipboard-list-outline
-          href: https://wedding-admin.internal.starktastic.net
-          description: Answers, guest import, planner export
-          siteMonitor: http://wedding-rsvp.operations:8080/healthz
-          namespace: operations
-          app: wedding-rsvp
     - Home:
       - Home Assistant:
           id: home-assistant

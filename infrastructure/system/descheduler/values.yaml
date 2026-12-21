@@ -53,12 +53,11 @@ deschedulerPolicy:
             # - jellyfin, immich: GPU (i915 VF). Keeping them on different workers splits the GPU load, and
             #   immich's own Postgres is in the immich app.
             # - vaultwarden: database file on NFS, lock risk on a restart mid-write.
-            # - wedding-rsvp: public site live for guests.
             labelSelector:
               matchExpressions:
                 - key: app.kubernetes.io/instance
                   operator: NotIn
-                  values: [jellyfin, immich, vaultwarden, wedding-rsvp]
+                  values: [jellyfin, immich, vaultwarden]
             # The default protections stay on: pods with emptyDir volumes (subgen's model cache, cross-seed,
             # qbit-manage, recyclarr, excalidash, homepage-admin), DaemonSet pods, system-critical pods and bare
             # pods are never evicted. Pods with PVCs are evictable on purpose: nearly every media app mounts the

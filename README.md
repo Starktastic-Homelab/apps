@@ -91,13 +91,15 @@ that cert-manager gets from Let's Encrypt over DNS-01.
 ### Signals
 
 <p align="center">
-  <img src="docs/diagrams/signals.svg" alt="Signals: Prometheus scrapes metrics and keeps 15 days, Alloy sends logs to Loki (30 days) and traces to Tempo (72 hours), Grafana reads all three; alerts go from Alertmanager through alertmanager-ntfy to ntfy, the Watchdog heartbeat goes to healthchecks.io, and Argo CD notifications go to ntfy.">
+  <img src="docs/diagrams/signals.svg" alt="Signals: Prometheus scrapes the cluster, the Proxmox host and the storage VM and keeps 15 days, Alloy sends logs to Loki (30 days) and traces to Tempo (72 hours), Grafana reads all three; alerts go from Alertmanager through alertmanager-ntfy to ntfy, the Watchdog heartbeat and the Proxmox host's backup runs report to healthchecks.io, which posts to ntfy and emails when a check goes down, and Argo CD notifications go to ntfy.">
 </p>
 
 Prometheus selects every ServiceMonitor, PodMonitor, rule and Probe in the cluster, so an app adds
-monitoring by shipping one object, and `ingress.probe: true` is enough for an uptime check. Alerts leave
-the cluster two ways: as push messages through ntfy, and as a heartbeat. The always-firing `Watchdog` alert
-pings healthchecks.io, which sends mail when the pings stop, so a dead Alertmanager is noticed from outside.
+monitoring by shipping one object, and `ingress.probe: true` is enough for an uptime check. It also scrapes
+node-exporter on the Proxmox host and the storage VM. Alerts leave the cluster two ways: as push messages
+through ntfy, and as a heartbeat. The always-firing `Watchdog` alert pings healthchecks.io, which posts to
+ntfy and sends mail when the pings stop, so a dead Alertmanager is noticed from outside, and the mail still
+arrives when the whole cluster is down. The Proxmox host's backup runs report to healthchecks.io as well.
 
 ### Secrets, storage and decisions
 

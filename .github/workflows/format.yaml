@@ -26,7 +26,7 @@ jobs:
           no_commit: true
 
       - name: Setup shfmt
-        uses: mfinelli/setup-shfmt@v4.0.1
+        uses: mfinelli/setup-shfmt@v5.0.0
 
       - name: Run shfmt
         run: |

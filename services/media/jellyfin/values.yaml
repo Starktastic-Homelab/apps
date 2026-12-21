@@ -5,7 +5,7 @@ controllers:
       main:
         image:
           repository: lscr.io/linuxserver/jellyfin
-          tag: 12.4ubu2604-ls63@sha256:649412fe26b130d0c1bb534d815f411f9cbf220f4fb4bb1d70b18d1c2a48f760
+          tag: 12.4ubu2604-ls64@sha256:56ebae1f05cf14eee21da9321bc7e00f68c3522ac47091adb38b6104182710b9
         env:
           JELLYFIN_PublishedServerUrl: "https://benplus.app" # source: globals.yaml → global.domains.media
           # The image ships no Intel OpenCL ICD; without it HDR tone mapping falls back to VPP only.
@@ -62,7 +62,7 @@ controllers:
       disposable-dirs:
         image:
           repository: lscr.io/linuxserver/jellyfin
-          tag: 12.4ubu2604-ls63@sha256:649412fe26b130d0c1bb534d815f411f9cbf220f4fb4bb1d70b18d1c2a48f760
+          tag: 12.4ubu2604-ls64@sha256:56ebae1f05cf14eee21da9321bc7e00f68c3522ac47091adb38b6104182710b9
         command:
           - /bin/sh
           - -ec

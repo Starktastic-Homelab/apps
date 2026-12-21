@@ -34,7 +34,9 @@ deploymentAnnotations:
   reloader.stakater.com/auto: "false"
 
 cmdOptions:
-  v: 3
+  # 4 for the exclusion test: it logs why each pod is not evictable (namespace, label, emptyDir, DaemonSet).
+  # Back to 3 when evictions go on; 4 is noisy every 30 minutes.
+  v: 4
   # Log what would be evicted, evict nothing. Read the pod log (Loki: namespace kube-system, container
   # descheduler) after an hour or two; the first cycle after each start may be empty (#1943), later ones count.
   dry-run: true
@@ -86,17 +88,24 @@ deschedulerPolicy:
             # Thresholds are points of allocatable around the mean of the two workers, not absolute levels.
             # Usage is pod requests and pod count, not live usage. A worker is a source when any figure is above
             # mean + target, a destination when all three are below mean - threshold. At the k3s default of 110
-            # pods per node, 5 pod points is about 5 pods either side of the mean, so a 40/39 split is left alone
-            # and a 72/4 split moves pods until the busy worker is about 5 above the mean.
+            # pods per node, 1 pod point is about 1 pod.
+            #
+            # Exclusion test (2026-12-21, still dry run): the valid dry run at 10/10/5 found no destination, because
+            # worker-01's requested CPU (12%) and memory (15%) were above mean - 10 (8.17%, 13.29%). It stopped before
+            # looking at pods, so the jellyfin/immich/vaultwarden excludes were never exercised. At 5/5/3 that split
+            # (worker-01 12% / 15% / 40% pods, worker-02 24% / 32% / 52%) makes worker-01 a destination and
+            # worker-02 a source, so the log names the pods it would evict. Pods is 3 rather than 5 so a pod or two
+            # of drift doesn't flip the test. Whether to keep these limits or go back to 10/10/5 is decided from
+            # this log, before evictions go on.
             useDeviationThresholds: true
             thresholds:
-              cpu: 10
-              memory: 10
-              pods: 5
+              cpu: 5
+              memory: 5
+              pods: 3
             targetThresholds:
-              cpu: 10
-              memory: 10
-              pods: 5
+              cpu: 5
+              memory: 5
+              pods: 3
       plugins:
         balance:
           enabled:

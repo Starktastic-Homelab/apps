@@ -58,3 +58,18 @@ Asia/Jerusalem with only the LowNodeUtilization plugin:
   allow-list.
 - cluster-apps uses RollingSync with autosync off, so the new Application needs one manual sync after merge.
 - Renovate treats the chart as platform (infrastructure/**), so bumps wait for a person like every other PR.
+
+## Update 2026-12-21: dry-run phase as a Deployment
+
+The first dry run did not count. The 05:15 run never started; the CronJob controller fired it at 14:48 when Argo CD
+re-applied the CronJob for #2052, and Reloader (autoReloadAll) started a second Job because the policy ConfigMap
+changed. Both runs saw nearly empty workers: in dry-run mode v0.37.0 can run its first cycle before its in-memory
+copy of the cluster holds the pods (kubernetes-sigs/descheduler#1943; the fix, #1949, is open and v0.37.0 is the
+newest release). A CronJob runs one cycle per Job, so it can never produce a valid dry run on v0.37.0.
+
+- The dry-run phase runs as a Deployment with a 30-minute interval. Cycles after the first see every pod.
+- The CronJob settings stay in `values.yaml` for the evictions PR, which switches back to `kind: CronJob`, with
+  `startingDeadlineSeconds: 3600` so a missed 05:15 slot is skipped instead of run in the day.
+- `reloader.stakater.com/auto: "false"` on the CronJob and the Deployment: the chart's checksum/config annotation
+  already picks up policy changes, and Reloader's extra Jobs are daytime runs.
+- Why 05:15 was missed is not known. Watch the first nights after the switch back.

@@ -1,23 +1,42 @@
 # Kubernetes descheduler (ADR 0026). Once a night it evicts pods from a crowded worker so the scheduler places
-# them on the emptier one. The scheduler only places new pods, so after a drain (k3s upgrade, VM rebuild) the
+# them on the emptier one (while dry-run is on, it only logs what it would evict). The scheduler only places new pods, so after a drain (k3s upgrade, VM rebuild) the
 # worker drained last comes back nearly empty: 72 pods vs 4 after the k3s v1.37.4 upgrade on 2026-12-20.
 #
 # Only LowNodeUtilization runs. The chart's other plugins (taints, affinity, restarts, duplicates, topology
 # spread) stay off: they evict for reasons this cluster has no use for.
 
-kind: CronJob
+# Dry-run phase: a Deployment that runs a cycle every 30 minutes. In dry-run mode v0.37.0 can run its first
+# cycle before its copy of the cluster has the pods (kubernetes-sigs/descheduler#1943, fix #1949 not released as
+# of 2026-12-21), so a CronJob, which runs one cycle per Job, never gets a valid dry run: both runs on 2026-12-21
+# saw nearly empty workers. A Deployment keeps running, and cycles after the first see every pod.
+# The PR that turns evictions on switches back to CronJob (the settings below stay ready for it).
+kind: Deployment
+deschedulingInterval: 30m
+
+# CronJob settings, used again once evictions go on.
 # After the pg-backup (02:00), cert-backup and listmonk sync (03:00) CronJobs, before the household is up.
 schedule: "15 5 * * *"
 timeZone: Asia/Jerusalem
+# A missed slot is skipped, not run late. On 2026-12-21 the 05:15 run never started and the controller fired it at
+# 14:48 instead, when Argo CD re-applied the CronJob; a daytime eviction run is what this rules out.
+startingDeadlineSeconds: 3600
 successfulJobsHistoryLimit: 3
 failedJobsHistoryLimit: 3
 # A run takes seconds. This only ends a stuck run before the next night's (the chart sets concurrencyPolicy Forbid).
 activeDeadlineSeconds: 900
 
+# Reloader (autoReloadAll) must not touch the descheduler. On a CronJob it starts an extra Job whenever the policy
+# ConfigMap changes, which ran a second daytime run on 2026-12-21. The chart already rolls the Deployment and
+# re-renders the Job template through the checksum/config annotation, so Reloader adds nothing.
+cronJobAnnotations:
+  reloader.stakater.com/auto: "false"
+deploymentAnnotations:
+  reloader.stakater.com/auto: "false"
+
 cmdOptions:
   v: 3
-  # First rollout: log what would be evicted, evict nothing. After a night or two, read the job log (Loki:
-  # namespace kube-system, container descheduler) and drop this line in its own PR.
+  # Log what would be evicted, evict nothing. Read the pod log (Loki: namespace kube-system, container
+  # descheduler) after an hour or two; the first cycle after each start may be empty (#1943), later ones count.
   dry-run: true
 
 resources:

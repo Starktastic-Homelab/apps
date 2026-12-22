@@ -1,19 +1,15 @@
 # Kubernetes descheduler (ADR 0026). Once a night it evicts pods from a crowded worker so the scheduler places
-# them on the emptier one (while dry-run is on, it only logs what it would evict). The scheduler only places new pods, so after a drain (k3s upgrade, VM rebuild) the
+# them on the emptier one. The scheduler only places new pods, so after a drain (k3s upgrade, VM rebuild) the
 # worker drained last comes back nearly empty: 72 pods vs 4 after the k3s v1.37.4 upgrade on 2026-12-20.
 #
 # Only LowNodeUtilization runs. The chart's other plugins (taints, affinity, restarts, duplicates, topology
 # spread) stay off: they evict for reasons this cluster has no use for.
 
-# Dry-run phase: a Deployment that runs a cycle every 30 minutes. In dry-run mode v0.37.0 can run its first
-# cycle before its copy of the cluster has the pods (kubernetes-sigs/descheduler#1943, fix #1949 not released as
-# of 2026-12-21), so a CronJob, which runs one cycle per Job, never gets a valid dry run: both runs on 2026-12-21
-# saw nearly empty workers. A Deployment keeps running, and cycles after the first see every pod.
-# The PR that turns evictions on switches back to CronJob (the settings below stay ready for it).
-kind: Deployment
-deschedulingInterval: 30m
+# To dry-run a policy change, use kind: Deployment with deschedulingInterval: 30m and cmdOptions.dry-run: true, and
+# ignore the first cycle: on v0.37.0 a dry run can start before its copy of the cluster has the pods
+# (kubernetes-sigs/descheduler#1943), so a CronJob dry run proves nothing. Real runs are not affected.
+kind: CronJob
 
-# CronJob settings, used again once evictions go on.
 # After the pg-backup (02:00), cert-backup and listmonk sync (03:00) CronJobs, before the household is up.
 schedule: "15 5 * * *"
 timeZone: Asia/Jerusalem
@@ -25,21 +21,14 @@ failedJobsHistoryLimit: 3
 # A run takes seconds. This only ends a stuck run before the next night's (the chart sets concurrencyPolicy Forbid).
 activeDeadlineSeconds: 900
 
-# Reloader (autoReloadAll) must not touch the descheduler. On a CronJob it starts an extra Job whenever the policy
-# ConfigMap changes, which ran a second daytime run on 2026-12-21. The chart already rolls the Deployment and
-# re-renders the Job template through the checksum/config annotation, so Reloader adds nothing.
+# Reloader (autoReloadAll) must not touch the descheduler: on a CronJob it starts an extra Job whenever the policy
+# ConfigMap changes, which ran a second daytime run on 2026-12-21. Each Job reads the current policy anyway.
 cronJobAnnotations:
-  reloader.stakater.com/auto: "false"
-deploymentAnnotations:
   reloader.stakater.com/auto: "false"
 
 cmdOptions:
-  # 4 for the exclusion test: it logs why each pod is not evictable (namespace, label, emptyDir, DaemonSet).
-  # Back to 3 when evictions go on; 4 is noisy every 30 minutes.
-  v: 4
-  # Log what would be evicted, evict nothing. Read the pod log (Loki: namespace kube-system, container
-  # descheduler) after an hour or two; the first cycle after each start may be empty (#1943), later ones count.
-  dry-run: true
+  # 3 logs each worker's class and every eviction. 4 adds why each pod is not evictable.
+  v: 3
 
 resources:
   requests:
@@ -74,11 +63,12 @@ deschedulerPolicy:
             # - jellyfin, immich: GPU (i915 VF). Keeping them on different workers splits the GPU load, and
             #   immich's own Postgres is in the immich app.
             # - vaultwarden: database file on NFS, lock risk on a restart mid-write.
+            # - qbittorrent, qbittorrent-ru: a restart can use the whole 600 s grace period, about 10 minutes down.
             labelSelector:
               matchExpressions:
                 - key: app.kubernetes.io/instance
                   operator: NotIn
-                  values: [jellyfin, immich, vaultwarden]
+                  values: [jellyfin, immich, vaultwarden, qbittorrent, qbittorrent-ru]
             # The default protections stay on: pods with emptyDir volumes (subgen's model cache, cross-seed,
             # qbit-manage, recyclarr, excalidash, homepage-admin), DaemonSet pods, system-critical pods and bare
             # pods are never evicted. Pods with PVCs are evictable on purpose: nearly every media app mounts the
@@ -90,13 +80,8 @@ deschedulerPolicy:
             # mean + target, a destination when all three are below mean - threshold. At the k3s default of 110
             # pods per node, 1 pod point is about 1 pod.
             #
-            # Exclusion test (2026-12-21, still dry run): the valid dry run at 10/10/5 found no destination, because
-            # worker-01's requested CPU (12%) and memory (15%) were above mean - 10 (8.17%, 13.29%). It stopped before
-            # looking at pods, so the jellyfin/immich/vaultwarden excludes were never exercised. At 5/5/3 that split
-            # (worker-01 12% / 15% / 40% pods, worker-02 24% / 32% / 52%) makes worker-01 a destination and
-            # worker-02 a source, so the log names the pods it would evict. Pods is 3 rather than 5 so a pod or two
-            # of drift doesn't flip the test. Whether to keep these limits or go back to 10/10/5 is decided from
-            # this log, before evictions go on.
+            # 5/5/3, not 10/10/5: on 2026-12-21 a 12/15/40 % vs 24/32/52 % split (cpu/memory/pods) found no
+            # destination at 10/10/5. Pods is 3 rather than 5 so a pod or two of drift doesn't flip the result.
             useDeviationThresholds: true
             thresholds:
               cpu: 5

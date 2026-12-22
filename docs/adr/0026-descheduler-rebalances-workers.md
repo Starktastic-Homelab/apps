@@ -73,3 +73,16 @@ newest release). A CronJob runs one cycle per Job, so it can never produce a val
 - `reloader.stakater.com/auto: "false"` on the CronJob and the Deployment: the chart's checksum/config annotation
   already picks up policy changes, and Reloader's extra Jobs are daytime runs.
 - Why 05:15 was missed is not known. Watch the first nights after the switch back.
+
+## Update 2026-12-22: evictions on
+
+The dry run gave valid cycles from 2026-12-21 on. With the workers uneven it picked up to 8 pods, none of them
+protected; with the workers balanced it picked none. Evictions go on, with these changes to the decision above:
+
+- Back to `kind: CronJob` at 05:15, without `--dry-run`.
+- Thresholds are cpu 5, memory 5, pods 3 points around the mean. At 10/10/5 the uneven split of 2026-12-21 (12 % vs
+  24 % cpu, 15 % vs 32 % memory, 40 % vs 52 % pods) found no destination and would have been left alone.
+- qbittorrent and qbittorrent-ru join the exclusion list: a restart can use their whole 600 s grace period.
+  wedding-rsvp left it when the app was removed (#2052).
+- An evicted single-replica app is down while it stops and starts on the other worker. A PodDisruptionBudget on one
+  replica would block the eviction and also node drains, so an app that must not be interrupted is excluded instead.

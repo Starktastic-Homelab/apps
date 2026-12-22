@@ -86,3 +86,10 @@ protected; with the workers balanced it picked none. Evictions go on, with these
   wedding-rsvp left it when the app was removed (#2052).
 - An evicted single-replica app is down while it stops and starts on the other worker. A PodDisruptionBudget on one
   replica would block the eviction and also node drains, so an app that must not be interrupted is excluded instead.
+
+## Second update 2026-12-22: dry run during the combined rebuild
+
+Evictions pause until the combined rebuild of the storage VM and the k3s VMs, and the host reboots that prove it, are
+done (Ben, 2026-12-22). Its checks compare pods and volume attachments before and after a step, and the descheduler
+does not read the maintenance lock. `values.yaml` is a dry-run Deployment again; the thresholds and the exclusion list
+of the update above stay. Until then the workers stay as uneven as the scheduler leaves them.

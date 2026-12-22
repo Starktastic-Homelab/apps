@@ -36,7 +36,8 @@ starting with the current config and encrypted aggregate; see
 [Enroll an application](#enroll-an-application). Preserve prior ciphertext and
 unrelated application Secret keys. Runtime/gate/Job-template changes require
 regenerating the matching ConfigMap and Job from existing ciphertext. Do not patch
-only one input.
+only one input. The Job's client image is the exception: it is not fingerprinted, so
+a bump only moves the same tag in `job.yaml` and `enrollment-job.yaml`.
 
 Existing databases require a separate `adopt` review, complete privilege and
 application inventory, and their verified current credential. Adoption preserves

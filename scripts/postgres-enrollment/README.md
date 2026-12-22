@@ -121,7 +121,7 @@ configuration. The init runs as UID 1001 without privilege escalation, writable
 root filesystem or capabilities.
 
 Preparation fingerprints the declared config, native runtime, gate protocol/code,
-full Job template and a digest of aggregate **ciphertext**, never a password hash.
+the Job template without its image, and a digest of aggregate **ciphertext**, never a password hash.
 The ConfigMap records the full generation; the Job name uses its first 128 bits.
 Publish the ConfigMap, generated Job and encrypted aggregate as a matching bundle.
 Changing any of those inputs requires regenerating the ConfigMap/Job from the

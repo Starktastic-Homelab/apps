@@ -52,6 +52,10 @@ def validate_config(config: dict) -> None:
             raise ValueError('Reserved PostgreSQL identity')
 
 
+def job_template() -> dict:
+    return yaml.safe_load((ROOT / 'job.yaml').read_text())
+
+
 def render_configmap(config: dict, encrypted_data=None) -> dict:
     validate_config(config)
     result = {'apiVersion': 'v1', 'kind': 'ConfigMap',
@@ -63,12 +67,14 @@ def render_configmap(config: dict, encrypted_data=None) -> dict:
 
     if encrypted_data is not None:
         data = result['data']
+        job = job_template()
+        # Not an enrollment input: Renovate moves the client image without a new generation.
+        del job['spec']['template']['spec']['containers'][0]['image']
         data.update({'completion-protocol-version': '1',
                      'completion_gate.py': GATE.read_text(),
                      'encrypted-inputs-sha256': hashlib.sha256(json.dumps(
                          encrypted_data, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-                     'job-template.json': json.dumps(yaml.safe_load((ROOT / 'job.yaml').read_text()),
-                                                     sort_keys=True, separators=(',', ':'))})
+                     'job-template.json': json.dumps(job, sort_keys=True, separators=(',', ':'))})
         data['acceptance-generation'] = generation(data)
     return result
 
@@ -183,9 +189,9 @@ def prepare_bundle(options: argparse.Namespace) -> Path:
         encrypted = seal(a, AGGREGATE, 'databases', {options.password_key: password}, aggregate)
         client = seal(b, options.app_secret, options.app_namespace, values, app)
         configmap = render_configmap(config, encrypted['spec']['encryptedData'])
-        job = json.loads(configmap['data']['job-template.json'])
+        job = job_template()
         job['metadata']['name'] = hook_name(configmap['data']['acceptance-generation'])
-        documents = {'enrollment-job.yaml': yaml.safe_dump(job, sort_keys=False),
+        documents = {'enrollment-job.yaml': yaml.safe_dump(job),
                      'config.json': json.dumps(config, indent=2) + '\n',
                      'enrollment-configmap.yaml': dump_configmap(configmap),
                      'enrollment-secret.yaml': yaml.safe_dump(encrypted, sort_keys=False),

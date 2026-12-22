@@ -35,6 +35,10 @@ class CompletionGate(unittest.TestCase):
             self.skipTest('enrollment hook held (wave 6 Git hold)')
         job = yaml.safe_load((ENROLLMENT / 'enrollment-job.yaml').read_text())
         self.assertEqual(job['metadata']['name'], hook_name(data['acceptance-generation']))
+        # Compared apart from the name, so a client image bump must move both files.
+        source = prepare.job_template()
+        source['metadata']['name'] = job['metadata']['name']
+        self.assertEqual(job, source)
 
     def test_enrollment_configmap_is_a_fresh_render(self):
         # Runtime, gate and Job template edits must be published by regenerating, never by patching one input.

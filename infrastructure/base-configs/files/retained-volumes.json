@@ -295,5 +295,13 @@
     "class": "retained",
     "origin": "migrated",
     "copied": "2026-12-04"
+  },
+  {
+    "id": "f1-flagged",
+    "namespace": "democratic-csi",
+    "claim": "f1-flagged-iscsi",
+    "size": "1Gi",
+    "class": "regenerable",
+    "origin": "new"
   }
 ]

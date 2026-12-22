@@ -5,11 +5,17 @@
 # Only LowNodeUtilization runs. The chart's other plugins (taints, affinity, restarts, duplicates, topology
 # spread) stay off: they evict for reasons this cluster has no use for.
 
-# To dry-run a policy change, use kind: Deployment with deschedulingInterval: 30m and cmdOptions.dry-run: true, and
-# ignore the first cycle: on v0.37.0 a dry run can start before its copy of the cluster has the pods
-# (kubernetes-sigs/descheduler#1943), so a CronJob dry run proves nothing. Real runs are not affected.
-kind: CronJob
+# Dry run until the combined storage and k3s rebuild is done (ADR 0026, second update of 2026-12-22): its checks
+# compare the house before and after a step, and an eviction in between would look like a fault.
+# To turn evictions back on: kind: CronJob, and remove deschedulingInterval, deploymentAnnotations and dry-run.
+#
+# A dry run needs kind: Deployment. Ignore its first cycle: on v0.37.0 a dry run can start before its copy of the
+# cluster has the pods (kubernetes-sigs/descheduler#1943), so a CronJob dry run proves nothing. Real runs are not
+# affected.
+kind: Deployment
+deschedulingInterval: 30m
 
+# The CronJob settings below are not used while kind is Deployment.
 # After the pg-backup (02:00), cert-backup and listmonk sync (03:00) CronJobs, before the household is up.
 schedule: "15 5 * * *"
 timeZone: Asia/Jerusalem
@@ -25,8 +31,12 @@ activeDeadlineSeconds: 900
 # ConfigMap changes, which ran a second daytime run on 2026-12-21. Each Job reads the current policy anyway.
 cronJobAnnotations:
   reloader.stakater.com/auto: "false"
+deploymentAnnotations:
+  reloader.stakater.com/auto: "false"
 
 cmdOptions:
+  # Log what would be evicted, evict nothing.
+  dry-run: true
   # 3 logs each worker's class and every eviction. 4 adds why each pod is not evictable.
   v: 3
 

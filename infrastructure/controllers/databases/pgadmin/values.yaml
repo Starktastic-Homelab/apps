@@ -20,18 +20,8 @@ persistentVolume:
   enabled: true
   size: 1Gi
   existingClaim: pgadmin-files
-serverDefinitions:
-  enabled: true
-  resourceType: ConfigMap
-  servers:
-    primaryDB:
-      Name: Starktastic Postgres
-      Group: Servers
-      Username: postgres
-      Host: postgres-postgresql
-      Port: 5432
-      SSLMode: prefer
-      MaintenanceDB: postgres
+# No serverDefinitions: pgAdmin imports them again whenever Postgres is unreachable at its start, which adds a duplicate.
+# The saved servers live in pgAdmin's own database.
 securityContext:
   fsGroup: null
   runAsUser: 5050

@@ -13,12 +13,10 @@ data:
         topic: alerts
         priority: |
           status == "firing" ? "urgent" : "default"
-        tags:
-          - tag: rotating_light
-            condition: status == "firing"
-          - tag: white_check_mark
-            condition: status == "resolved"
         templates:
+          headers:
+            # Replaces the bridge's own tags, which add every label: ntfy refuses over 512 bytes, and Falco sends 30+ labels.
+            X-Tags: '{{ if eq .Status "resolved" }}white_check_mark{{ else }}rotating_light{{ end }}'
           title: |
             {{ if eq .Status "resolved" }}✅ Resolved{{ else }}🚨 Firing{{ end }}: {{ if index .Annotations "summary" }}{{ index .Annotations "summary" }}{{ else }}{{ .Labels.alertname }}{{ end }}
           description: |

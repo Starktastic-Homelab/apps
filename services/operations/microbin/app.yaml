@@ -1,6 +1,7 @@
 name: microbin
 namespace: operations
 deployPhase: services
+retained: microbin-config
 manifests: true
 
 ingress:

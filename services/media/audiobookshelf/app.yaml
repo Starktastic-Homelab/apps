@@ -1,6 +1,7 @@
 name: audiobookshelf
 namespace: media
 deployPhase: services
+retained: audiobookshelf
 
 ingress:
   enabled: true

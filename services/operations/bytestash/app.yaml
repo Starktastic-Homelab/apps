@@ -1,6 +1,7 @@
 name: bytestash
 namespace: operations
 deployPhase: services
+retained: bytestash-data
 manifests: true
 ingress:
   enabled: true

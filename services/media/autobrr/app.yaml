@@ -1,6 +1,7 @@
 name: autobrr
 namespace: media
 deployPhase: services
+retained: autobrr
 manifests: true
 
 ingress:

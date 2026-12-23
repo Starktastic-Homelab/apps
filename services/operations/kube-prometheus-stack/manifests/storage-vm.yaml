@@ -147,7 +147,9 @@ spec:
             severity: warning
           annotations:
             summary: "Volume creation on the storage VM is on hold"
-            description: "The hold_create tag is set on the retained volume group, so new volumes are not created."
+            description:
+              "The hold_create tag is set on the retained volume group, so new volumes are not created and no new fence
+              starts."
         - alert: StorageWorkerFenced
           expr: storage_fence_active{job="storage-vm"} == 1
           labels:
@@ -192,6 +194,18 @@ spec:
               "No Kubernetes API success for 10 minutes (see storage_fencer_api_errors_total: auth or unreachable) or
               its textfile is stale. If StorageFenceDraining is firing, this is the same wait: do not restart the
               fencer."
+        # A series exists only for a worker that is not Ready and not fenced. The two waiting reasons mean under 300 s.
+        - alert: StorageFencerRefusing
+          expr: storage_fencer_refusing{job="storage-vm",reason!~"not-ready-too-short|watch-too-short"} == 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "The storage fencer is not fencing {{ $labels.node }}: {{ $labels.reason }}"
+            description:
+              'Worker {{ $labels.node }} is NotReady (for over 5 minutes, or with no Ready condition) and is not fenced
+              ({{ $labels.reason }}), so its retained apps do not move. Under hold_fence or hold_create nothing fences
+              it until someone acts. See docs/runbooks/storage-vm-fencing.md, "Reading the fencer" and "Manual fence".'
         - alert: NodeOutOfServiceTaintStuck
           expr: kube_node_spec_taint{key="node.kubernetes.io/out-of-service"} == 1
           for: 15m

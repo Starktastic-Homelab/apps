@@ -1,6 +1,7 @@
 name: shelfmark
 namespace: media
 deployPhase: services
+retained: shelfmark
 manifests: true
 
 ingress:

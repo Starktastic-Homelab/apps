@@ -45,36 +45,15 @@ controllers:
               failureThreshold: 30
               periodSeconds: 5
     initContainers:
-      retained-state:
-        image:
-          repository: python
-          digest: sha256:df4a11766eb1fc814c2c6ee97f40f2b1344721187b8ba625cd4339577823c1c3
+      0-retained-guard:
         command:
           - python3
           - -I
           - -B
           - /retained-startup/guard.py
           - autobrr
-          - /config
+          - /retained
           - config
-        securityContext:
-          runAsNonRoot: true
-          runAsUser: 1000
-          runAsGroup: 1000
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-              - ALL
-          seccompProfile:
-            type: RuntimeDefault
-        resources:
-          requests:
-            cpu: 10m
-            memory: 32Mi
-          limits:
-            cpu: 100m
-            memory: 64Mi
 
 service:
   main:
@@ -84,25 +63,5 @@ service:
         port: 7474
 
 persistence:
-  retained-startup:
-    type: configMap
-    name: retained-startup-guard
-    defaultMode: 292
-    globalMounts: []
-    advancedMounts:
-      main:
-        retained-state:
-          - path: /retained-startup
-            readOnly: true
-  autobrr-config:
-    existingClaim: autobrr-iscsi
-    globalMounts: []
-    advancedMounts:
-      main:
-        main:
-          - path: /config
-        retained-state:
-          - path: /config
-            readOnly: true
   config:
     enabled: false

@@ -1,6 +1,7 @@
 name: lingarr
 namespace: media
 deployPhase: services
+retained: lingarr
 manifests: true
 
 ingress:

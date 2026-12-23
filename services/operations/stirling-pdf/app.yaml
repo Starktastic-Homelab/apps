@@ -1,6 +1,7 @@
 name: stirling-pdf
 namespace: operations
 deployPhase: services
+retained: stirling-pdf-config
 
 ingress:
   enabled: true

@@ -1,6 +1,7 @@
 name: navidrome
 namespace: media
 deployPhase: services
+retained: navidrome
 manifests: true
 
 ingress:

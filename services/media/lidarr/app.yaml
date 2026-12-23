@@ -1,6 +1,7 @@
 name: lidarr
 namespace: media
 deployPhase: services
+retained: lidarr
 commonValuesExtras:
   - templates/media-arr-common.yaml
 

@@ -1,6 +1,7 @@
 name: radarr
 namespace: media
 deployPhase: services
+retained: radarr
 commonValuesExtras:
   - templates/media-arr-common.yaml
 

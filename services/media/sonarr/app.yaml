@@ -1,6 +1,7 @@
 name: sonarr
 namespace: media
 deployPhase: services
+retained: sonarr
 commonValuesExtras:
   - templates/media-arr-common.yaml
 

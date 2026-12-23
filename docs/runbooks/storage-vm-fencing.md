@@ -21,8 +21,9 @@ The taint is exactly `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute` 
 - One worker fenced at a time.
 - No lock is needed: the fencer works under the storage VM's own LIO lock. Do not run a fence while a cutover holds the
   maintenance lock unless the cutover is what needs it; tell the cutover's owner.
-- The fencer token is fresh (D28): the last `storage.yml` run is green and newer than the last ansible `deploy.yml`
-  run, and `StorageFencerBlind` is quiet. A manual fence needs no API; a manual unfence does.
+- The fencer token is fresh (D28): the job `fencer-token` of the last ansible `deploy.yml` run is green (it copies
+  the token and the CA; every `storage.yml` run copies them too), and `StorageFencerBlind` is quiet. A manual fence
+  needs no API; a manual unfence does.
 - Outside every backup window (ansible `docs/backup-and-restore.md`, "Schedules") for a planned fence, unfence or `qm
   stop`. A fence for a hung worker does not wait for one; note the window in the evidence.
 - Retained writers are not touched here, so no deny syncWindow. The taint evicts the worker's pods.
@@ -60,8 +61,9 @@ The taint is exactly `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute` 
      queued commands, which a stalled disk holds (F23). That wait is the safety barrier: do not restart the fencer.
      If the fencer is not running, the gauge is stale, not a live drain.
    - **`StorageFencerBlind`**: no API success for 10 minutes, or a stale textfile. If `StorageFenceDraining` also
-     fires, it is the same wait. A 401 after a k3s rebuild or a token rotation: dispatch `storage.yml` (**Ben OK**),
-     which copies the new token and restarts the fencer (lab B6 Step 9).
+     fires, it is the same wait. A 401 after a k3s rebuild or a token rotation: read the job `fencer-token` of that
+     deploy run first; it copies the new token and CA. If it failed or only warned, dispatch `storage.yml` (**Ben
+     OK**), which copies them too. Neither restarts the fencer: it reads the files on its next loop.
    - **`StorageFencerRefusing`**: a worker has been NotReady for over 5 minutes and the fencer does not fence it. The
      `reason` label is the reason word of the journal line in step 3; the two waiting reasons never fire it. Under
      `hold_fence` or `hold_create` nothing fences the worker until someone acts: "Manual fence".
@@ -132,10 +134,12 @@ expected.
 Every manual unfence, of an `unknown` or a settled tag, needs the VM proven off (F8). While the fencer runs, a worker
 that really rebooted needs no manual unfence: the loop does it when the worker is Ready on a new bootID.
 
-1. D28: after a k3s rebuild the fencer token is stale until the next `storage.yml` run, and `unfence` removes the
-   taint through the API first. So with a stale token it fails with nothing changed. Dispatch `storage.yml` first.
+1. D28: `unfence` removes the taint through the API first, so with a stale token it fails with nothing changed.
+   After a k3s rebuild the deploy's job `fencer-token` copies the new token and CA: `[W]` read that job of the last
+   ansible `deploy.yml` run. Green: the token is fresh. Not green: dispatch `storage.yml` first.
    **Ben OK.** `[W]` `gh workflow run storage.yml -R Starktastic-Homelab/ansible --ref main` `(not rehearsed)`.
-   Expected: green, `Copy the storage-fencer token and CA` changed, the fencer restarted.
+   Expected: green, `Copy the storage-fencer token and CA` changed. The fencer is not restarted: it reads the files
+   on its next loop.
 2. `[P]` `qm status <vmid> --verbose`. Expected: `status: stopped`.
 3. `[S]` `storage-fencer unfence <node> --confirm-stopped`. **Ben OK.**
    Expected (lab B6 Step 10b; Task 3.10 took 3 s): exit 0; the taint removed first, the worker's ACLs back on every

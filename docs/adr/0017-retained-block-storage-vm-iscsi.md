@@ -70,10 +70,15 @@ democratic-csi.
   - `validate-and-plan.yml` and `drift.yml` gain a matrix entry for `storage/`.
   - `maintenance_apply.py` gains a `--chdir` argument, used in normal mode only, under the same maintenance lock and
     with no `infrastructure-changed` dispatch.
-- **A deliberate rebuild is its own PR.**
+- **A deliberate rebuild is its own PR pair.** One PR lifts `prevent_destroy` and bumps `generation`; a second
+  restores the guard. It never shares a PR with the k3s root. It may run on the night of a k3s rebuild, after the new
+  cluster is healthy.
   - The template pin comes from the storage entry of `packer-manifest.json`, selected by `builds[].name`.
   - Packer pushes are held while that PR is open, because every build replaces the template at its fixed VMID
-    (`packer build -force`). The plan is re-run just before merging.
+    (`packer build -force`). The branch is updated onto `main` just before merging, which makes a new plan to read.
+  - When the night starts with a fresh build, that build has already replaced the template. The rebuild PR is
+    planned and labelled only after the build's manifest PR merged, and a scratch clone of the new template is
+    boot-tested before that manifest PR merges.
   - `apply.yml` checks through the Proxmox API that the clone source exists, so a missing template fails before the
     destroy.
 - It is tagged `storage`, never `k3s`. It is not in the Proxmox CSI resource pool.
@@ -94,10 +99,12 @@ democratic-csi.
   pve's NFS client, the one that mounts `k3s-block`, and every retained byte passes through that client. The lab also
   qualified variant N (the storage VM mounts the export itself and attaches the files as loop devices). It was rejected:
   - a late NFS at boot left variant N running with 0 targets, retained included, until a manual start, and blocked SSH
-    for 90 s; the host path refuses to start the VM instead (lab B10 Step 4). Nothing retries that start: recovery
-    is a manual `qm start` once the NFS is up (lab: starting the NFS VM and then the storage VM brought every target
-    back in 45 s), and until then every retained app
-    waits and in-cluster alerting is down (see Open questions);
+    for 90 s; the host path refuses to start the VM instead (lab B10 Step 4). pve retries that start itself
+    (`homelab-guest-autostart.service`, once per boot, 30 min limit), and after that the hourly health check reports
+    a guest that is still stopped. This reverses the no-retry half of D9 (Ben, 2026-12-11). In the lab, starting the
+    NFS VM and then the storage VM brought every target back in 45 s. Until the start every retained app waits and
+    in-cluster alerting is down: `StorageVMDown` cannot fire while Prometheus is down, and the Watchdog dead-man
+    check pages (Consequences, "Silent storage-VM failure");
   - it needs a storage-VM NIC on TrueNAS's network, an export entry, mount and loop units, and fixes for both findings;
   - its only gain lasts from Retirement until TrueNAS is replaced by the storage VM itself, when no NFS is left under
     the block data and pve's NFS exposure ends on either path.
@@ -171,9 +178,13 @@ democratic-csi.
   ledger.
 - A rebuild cuts I/O to every volume for about 2 min 23 s (lab F9), longer than the initiator's `replacement_timeout`
   (120 s): every mounted filesystem would go read-only and need a pod restart, and the remount leaves the ext4 error
-  flag set. So a rebuild is done deliberately, never as part of a fleet rebuild, and only after its writers are
-  drained (scaled to 0). Raising `replacement_timeout` would not cover it. When a flagged filesystem gets an offline
-  `e2fsck` is an open question.
+  flag set. So a rebuild runs only with no volume staged: every node is cordoned, both workers are drained, and the
+  rebuild PR merges only when the storage VM has zero iSCSI sessions and no node-manual VolumeAttachment exists. It
+  may follow a fleet rebuild on the same night, never in the same PR. No node is uncordoned until `storage.yml`
+  re-exported every target and the identity compare passed; after 30 min without that, the work stops for a
+  decision. There is no way back to the old root: the build replaced the old template and the destroy removed the
+  old root disk. Raising `replacement_timeout` would not cover it. When a flagged filesystem gets an offline `e2fsck`
+  is an open question.
 
 ### Packer images (decided by Ben on 2026-11-08)
 
@@ -272,7 +283,9 @@ Packer builds three templates instead of one:
 - NodeStage's login retry is bounded but long (lab F1): `retry(15, 2000)` around `iscsiadm -l`, each login about 2 min,
   so a stage against a target that does not answer holds the volume's operation lock for about 30 min. Meanwhile the
   pod's NodeUnstage is refused, the VolumeAttachment can outlive its PV, and a target with that IQN created inside the
-  window would be logged into with no pod. Not mitigated; see Open questions.
+  window would be logged into with no pod. Bounded by procedure, not in the driver: after a storage VM rebuild no
+  node is uncordoned until every target is re-exported and compared (D10), and at a cold boot pve's auto-start
+  bounds the wait for the storage VM. The retry itself stays; see Open questions.
 - Each volume is a static PV/PVC: `ReadWriteOncePod`, `Retain`, Argo `Prune=false,Delete=false`.
 
 **k3s settings**
@@ -384,7 +397,8 @@ storage side knows whether an `id` was actually deleted (the tombstone row below
   run the same way (migration plan D31, Ben 2026-11-22).
   The design assumes a single self-hosted runner process, which serializes these jobs with deploy and apply. If a
   second runner is ever added, `deploy.yml` and `maintenance_apply.py` need a bounded wait on acquire as well.
-- `deploy.yml` has no storage play. Export and repair come only from `storage.yml` runs (dispatch, push, hourly), so
+- `deploy.yml` has no storage play; its job `fencer-token` only copies the fencer's token and CA (see "The
+  fencer"). Export and repair come only from `storage.yml` runs (dispatch, push, hourly), so
   a lost target returns within the hour, or up to about 3 h across the window skips. Neither path deletes; only the
   expiry below does.
 - A reconcile refuses, changing nothing, while the storage VM's boot restore (`rtslib-fb-targetctl`) is not settled:
@@ -521,11 +535,13 @@ nftables), it needs no Proxmox credential, and when the storage VM is down there
 - **Credential.** A ServiceAccount, `storage-fencer`, defined in apps. Its ClusterRole can `get`/`list`/`watch` and
   `patch` nodes, and `get`/`list` VolumeAttachments. The fencer only touches the workers in its config, which ansible
   renders from the same worker list as the ACLs, together with each worker's bridge address.
-  - The storage role copies the token Secret to `/etc/storage-fencer/token` (mode 0600, `no_log`) on every
-    `storage.yml` run (dispatch, push, hourly; `deploy.yml` has no storage play), and restarts the fencer if the token
-    changed. Across the window skips the next run can be about 3 h away.
-  - A missing Secret is only a warning, so a k3s rebuild never blocks on it. After a rebuild the next run copies the new
-    token.
+  - The token Secret goes to `/etc/storage-fencer/token` (mode 0600, `no_log`), and the cluster CA with it, by two
+    paths that share one tasks file: the job `fencer-token` of every `deploy.yml` run, and every `storage.yml` run
+    (dispatch, push, hourly). Neither restarts the fencer: it reads both files on its next loop. So after a k3s
+    rebuild the new token arrives with the deploy, not up to about 3 h later (D28).
+  - In `storage.yml` a missing Secret is only a warning, so a k3s rebuild never blocks on it. The deploy job waits up
+    to 10 min for the Secret and then fails; a storage root that is fresh or unreachable ends it green with a
+    warning, and the next `storage.yml` run copies the token.
 - **API address.** The kube-vip address, over the LAN NIC. nftables filters input only, so this needs no new rule.
 - **State.** The durable record of a fence is a VG tag on `retained`, `fenced:<node>:<bootID>`. It lives in the VG
   metadata, so it survives a storage-VM rebuild, and the reconcile reads it.
@@ -700,8 +716,9 @@ its journal line. apps alerts on:
   session to the storage VM exists (at most 20 s), then 12 s so the node status publishes an empty `volumesInUse`.
   A worker with nothing staged still stops at once. The fence stays the backstop for hangs and power loss.
 - Node retirement (`roles/k3s_node_retirement`) deletes the stale Node after the new VM exists; it does not drain or
-  cordon. A rebuild in normal mode hard-stops each worker, so its staged retained volumes see a crash and an MMP wait
-  (Harder or new, "Rebuilds hard-stop workers"). Its enabling variables move out of `group_vars/all/proxmox_csi.yml`
+  cordon. A terraform plan that replaces a k3s VM therefore drains every node first, whatever the PR asked for
+  (Harder or new, "Rebuilds drain the nodes first"). Its enabling variables move out of
+  `group_vars/all/proxmox_csi.yml`
   before that file is deleted.
 
 **Manual fallback.** If the fencer is down or refuses (for example with both workers NotReady), every manual fence still
@@ -721,13 +738,9 @@ goes through the tag, so the normal unfence clears it later:
      It never sets the drain gauge, so `StorageFenceDraining` does not fire; a running loop shows the wait as lock
      failures (`StorageFenceFailed`).
 2. Apply the taint by hand, and only after step 1 has printed a passing proof: a taint before that lets a new writer
-   mount while the old worker's queued writes can still land. Until Retirement the worker may also hold Proxmox CSI
-   volumes: the taint force-detaches those too, and the storage fence proves nothing about them (the fencer refuses
-   this case, condition 5). Until Retirement only (Ben, 2026-11-21: accepted for the migration): if the worker has a
-   VolumeAttachment whose attacher is not `org.democratic-csi.node-manual`, run `qm stop <vmid>` and taint only after
-   `qm status <vmid> --verbose` shows `stopped` (not `running`, and not `qmpstatus: paused`). If the stop fails, do
-   not taint; the host reboot is the last resort. A hard stop of a worker that is still alive loses its unfsynced
-   writes, as in a crash.
+   mount while the old worker's queued writes can still land. A worker may also hold volumes of another driver (none
+   since Retirement removed Proxmox CSI): the taint force-detaches those too, and the storage fence proves nothing
+   about them (the fencer refuses this case, condition 5).
 
 **Unchanged parts of the exclusion.**
 
@@ -821,7 +834,8 @@ goes through the tag, so the normal unfence clears it later:
      Repeat steps 3–5 for `regen` if that disk was restored too. The holds in step 3 always go on `retained`, even for a
      regen-only restore: the reconcile and the fencer read holds from `retained` only. (Ben, 2026-11-16.)
   4. Boot the storage VM.
-  5. From the runner, run the storage playbook by hand, under the runbook's own lock owner and nonce, not by dispatch.
+  5. Dispatch `storage.yml` with `held_lock_owner` set to the runbook's own lock owner, so the run adopts that lock
+     (D51). The playbook is not run by hand on the runner.
      Resolve every missing volume from an older backup. Abort if any worker carries the out-of-service taint without a
      matching `fenced:` tag. Targets for volumes created after the snapshot come back empty: the LIO configuration is
      on the root disk, which the restore does not roll back, and `targetctl` skips the missing backstore. The reconcile
@@ -944,9 +958,11 @@ adversarial verifier.
 
 **Harder or new**
 
-- **Late NFS at cold boot needs a hand start.** A storage VM still stopped after a cold boot with the NFS late is not
-  retried: `StorageVMDown` fires and every retained app waits for a manual `qm start` (migration plan D9, Ben
-  2026-11-22).
+- **Late NFS at cold boot.** pve refuses to start the storage VM while the NFS is late. pve retries the start
+  itself (`homelab-guest-autostart.service`, 30 min limit), then the hourly health check reports a guest that is
+  still stopped. `StorageVMDown` cannot fire while Prometheus is down; the Watchdog dead-man check pages ("Silent
+  storage-VM failure" below). Until the start every retained app waits. This reverses the no-retry half of migration
+  plan D9 (Ben, 2026-12-11).
 - **A missing `regen` VG stops retained changes.** The dry run fails on any missing VG (migration plan D42, accepted by
   Ben 2026-11-22), so a `regen` disk that is out at dry-run time pauses retained creates and grows until it returns.
   A lost regen disk returns from the replica (`storage-vm-restore.md` "Whole-disk restore", regen only); a blank
@@ -978,11 +994,11 @@ adversarial verifier.
   `hold_create` step, an `origin: new` volume could be recreated empty with a fresh marker and still pass its guard. A
   recreated `origin: migrated` volume holds no marker and is refused. A copy that carried the marker but lost app files
   also passes: no guard checks content (D47).
-- **Rebuilds hard-stop workers.** Node retirement does not drain. A terraform PR that replaces k3s VMs, applied in
-  normal mode, hard-stops each worker with its retained volumes staged: apps see a crash, writes they had not fsynced
-  are lost, and the volumes restage after an MMP wait. So after Retirement such a PR must run in drain mode while
-  retained volumes are staged, enforced in terraform (migration plan D41, Ben 2026-11-22; Task 5.11). Migration plan
-  Task 3.10 (V1) still measures and records the crash cost.
+- **Rebuilds drain the nodes first.** Node retirement does not drain. A terraform PR that replaces k3s VMs destroys
+  each one with a guest shutdown (240 s, then a forced stop). So terraform drains every node before such an apply,
+  enforced in its apply script (migration plan D41, Ben 2026-11-22; Task 5.11): every retained volume is unstaged
+  before any mutation, and a drain that fails stops the apply before any destroy. Migration plan Task 3.10 (V1)
+  still measures and records the crash cost.
 - **Shared guard layer.** One edit to `templates/retained-guard.yaml` restarts every flagged app (after Task 5.12,
   every app on a rendered guard) in one sync: RollingSync's `services` step has no `maxUpdate`, and Reloader reloads on
   ConfigMap changes. One edit to `guard.py` changes `retained-startup-guard` in every guard namespace and restarts
@@ -1017,25 +1033,18 @@ adversarial verifier.
 
 **Open questions**
 
-- Whether Argo CD 3.6.2 passes `retained.id` to Helm through `helm.parameters` written by the ApplicationSet's
-  `templatePatch`. The fallback is the id in `values.yaml` plus a `commonValuesExtras` line.
-- Whether kubelet applies `fsGroup` to a ReadWriteOncePod ext4 volume. The layer relies on it twice: a non-root app
-  writes its fresh volume through it, and the guard's fixed uid reads the marker through it (every services app gets
-  `fsGroup` from `templates/common.yaml`). Task 3.9 of the migration plan proves it.
 - The 219 GiB the `k3s-block` mount shows against the confirmed 288 GiB quota.
 - Whether the `ORG_DISPATCH_TOKEN` org secret is visible to apps.
 - The data disks' final sizes.
 - How a failed boot check alerts (lab F2).
-- Whether to bound NodeStage's 30 min login retry (lab F1).
+- Whether to bound NodeStage's 30 min login retry in the driver (lab F1). Today procedure bounds it (Workers,
+  "Driver").
 - When a filesystem left with the ext4 error flag gets an offline `e2fsck` (lab F9).
 - `lvremove` and the tombstone are separate commands, so a failure between them leaves `lv-missing`, which fails every
   run until fixed by hand (`lv-missing` is in `BLOCKING`, reconcile.py:27, so the dry run stops every apply, other
   entries included); since a failed run keeps the lock (D31), it then stops later runs (lab B5): whether to close
   that gap.
 - A live check or alert that kube-controller-manager runs with `disable-force-detach-on-timeout=true`.
-- Whether one worker can carry all 33 retained volumes at once (sessions, mounts, and unstage within the 40 s shutdown
-  budget). The lab ran 3 (Qualification, scale); migration plan Task 5.8 checks it after Retirement, and Task 5.10 boots
-  the host with every retained volume staged.
 - The data disks' `werror` policy and the overcommit against the quota (Capacity).
 
 **Qualification in a disposable lab (gate for any production change)**

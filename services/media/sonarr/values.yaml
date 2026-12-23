@@ -29,36 +29,6 @@ controllers:
       automountServiceAccountToken: false
       nodeSelector:
         node-role.kubernetes.io/worker: "true"
-    initContainers:
-      retained-state:
-        image:
-          repository: python
-          digest: sha256:df4a11766eb1fc814c2c6ee97f40f2b1344721187b8ba625cd4339577823c1c3
-        command:
-          - python3
-          - -I
-          - -B
-          - /retained-startup/guard.py
-          - sonarr
-          - /retained
-        securityContext:
-          runAsNonRoot: true
-          runAsUser: 1000
-          runAsGroup: 1000
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-              - ALL
-          seccompProfile:
-            type: RuntimeDefault
-        resources:
-          requests:
-            cpu: 10m
-            memory: 32Mi
-          limits:
-            cpu: 100m
-            memory: 64Mi
 service:
   main:
     ports:
@@ -67,26 +37,11 @@ service:
 persistence:
   config:
     enabled: false
-  retained-config:
-    existingClaim: sonarr-iscsi
-    globalMounts: []
+  retained:
     advancedMounts:
       main:
         main:
           - path: /config
-        retained-state:
-          - path: /retained
-            readOnly: true
-  retained-startup:
-    type: configMap
-    name: retained-startup-guard
-    defaultMode: 292
-    globalMounts: []
-    advancedMounts:
-      main:
-        retained-state:
-          - path: /retained-startup
-            readOnly: true
   media:
     globalMounts: []
     advancedMounts:

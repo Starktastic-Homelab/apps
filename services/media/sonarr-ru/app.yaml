@@ -1,6 +1,7 @@
 name: sonarr-ru
 namespace: media
 deployPhase: services
+retained: sonarr-ru
 baseApp: services/media/sonarr
 valuesOverride: true
 commonValuesExtras:

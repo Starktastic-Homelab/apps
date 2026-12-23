@@ -1,6 +1,7 @@
 name: radarr-ru
 namespace: media
 deployPhase: services
+retained: radarr-ru
 baseApp: services/media/radarr
 valuesOverride: true
 commonValuesExtras:

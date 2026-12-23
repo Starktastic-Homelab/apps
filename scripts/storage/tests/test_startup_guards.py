@@ -158,7 +158,8 @@ def merge(base, over):
 
 
 def apps():
-    """(app dir, namespace, merged values) for every app, layered as bootstrap/appsets/cluster-apps.yaml does."""
+    """(app dir, namespace, merged values, the app's own `retained:` flag) for every app, layered as
+    bootstrap/appsets/cluster-apps.yaml does, without the one-flag guard layer."""
     for app_yaml in sorted(glob.glob(str(ROOT / "services/*/*/app.yaml"))
                            + glob.glob(str(ROOT / "infrastructure/**/app.yaml"), recursive=True)):
         d = Path(app_yaml).parent
@@ -170,7 +171,7 @@ def apps():
         for layer in layers:
             if layer.exists():
                 values = merge(values, load(layer))
-        yield d, app["namespace"], values
+        yield d, app["namespace"], values, app.get("retained")
 
 
 def walk(node, key=None):
@@ -200,12 +201,18 @@ def mounts(values, container, init):
     return found
 
 
-def guards():
-    """(app dir, namespace, init name, container, mounts) for every init container that runs /retained-startup/."""
-    for d, namespace, values in apps():
+def guards(found=None):
+    """(app dir, namespace, init name, container, mounts) for every init container that runs /retained-startup/.
+
+    Not a flagged app's 0-retained-guard: its values only replace the command of the layer's guard (Task 5.12), and
+    scripts/check-retained-guards.py checks that guard as rendered.
+    """
+    for d, namespace, values, flag in apps() if found is None else found:
         for key, node in walk(values):
             command = node.get("command")
             if isinstance(command, list) and any("/retained-startup/" in str(c) for c in command):
+                if flag and key == "0-retained-guard":
+                    continue
                 init = node.get("name", key)
                 yield d, namespace, init, node, mounts(values, node, init)
 
@@ -262,11 +269,22 @@ class Wiring(unittest.TestCase):
         self.assertTrue(seen)
         self.assertEqual(len(digests), 1, digests)  # every guard on one python digest
 
+    def test_only_a_flagged_apps_layer_guard_is_skipped(self):
+        command = ["python3", "-I", "-B", "/retained-startup/guard.py", "bytestash", "/retained"]
+
+        def names(flag, key):
+            values = {"controllers": {"main": {"initContainers": {key: {"command": command}}}}}
+            return [init for _, _, init, *_ in guards([(Path("x"), "operations", values, flag)])]
+
+        self.assertEqual(names("bytestash-data", "0-retained-guard"), [])
+        self.assertEqual(names(None, "0-retained-guard"), ["0-retained-guard"])  # no flag: no layer supplies the rest
+        self.assertEqual(names("bytestash-data", "retained-state"), ["retained-state"])  # a flagged app's other guard
+
     def test_only_the_guard_init_mounts_its_claim(self):
         # Written for the copy tool's reverse source gate (removed in Task 5.9). Kept: only the guard init mounts its claim.
         # shortcut: app-template advancedMounts form only; operator and Bitnami templates are checked live by render.
         checked = 0
-        for d, _, values in apps():
+        for d, _, values, _ in apps():
             for ctrl, spec in (values.get("controllers") or {}).items():
                 inits = spec.get("initContainers") or {}
                 for init, c in inits.items():
@@ -303,7 +321,7 @@ class Wiring(unittest.TestCase):
         self.assertTrue(all(isinstance(ns, str) for ns in found), found)
 
     def test_no_other_retained_configmap_is_mounted(self):
-        for d, _, values in apps():
+        for d, _, values, _ in apps():
             for _, node in walk(values):
                 source = node.get("configMap")
                 name = source.get("name") if isinstance(source, dict) else (

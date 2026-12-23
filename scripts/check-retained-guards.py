@@ -12,8 +12,11 @@ other charts go through check-retained-inventory.py's static resolvers.
     read-only and ConfigMap retained-startup-guard, and runs guard.py on that mount (an origin: new guard with the
     entry's id as <app>, an id guard.py accepts)
   - a claim named like an inventory claim but mounted in another namespace is not in the inventory
-  - `retained: <id>` in app.yaml (the one-flag guard layer) names an origin: new entry in the app's namespace whose
-    claim is <id>-iscsi, on an app the AppSet layers it onto
+  - `retained: <id>` in app.yaml (the one-flag guard layer) names an origin: new entry, or a migrated one with copied,
+    in the app's namespace whose claim is <id>-iscsi, on an app the AppSet layers it onto
+  - a flagged app's guard runs exactly `python3 -I -B /retained-startup/guard.py <app> /retained [<kind>]`, no args:
+    <id> and data, or the row for <id> in infrastructure/base-configs/files/retained-guard-overrides.json (the app's
+    own values then replace the layer's command; <kind> is written only when it is not data)
 
 Set CHART_CACHE to a directory of <chart>-<version>.tgz files to render offline; otherwise each chart is pulled once.
 """
@@ -35,6 +38,9 @@ HERE = Path(__file__).resolve().parent
 APPSET = 'bootstrap/appsets/cluster-apps.yaml'
 LAYER = 'templates/retained-guard.yaml'
 CONFIGMAP = 'retained-startup-guard'
+OVERRIDES = 'infrastructure/base-configs/files/retained-guard-overrides.json'
+OVERRIDE_KEYS = {'id', 'app', 'kind', 'marker_file'}
+GUARD = ['python3', '-I', '-B', '/retained-startup/guard.py']
 
 
 def module(name, path):
@@ -60,8 +66,45 @@ def helm(root, *args):
 
 
 def flag_refused(e):
-    """Why `retained:` may not name this entry, or None. Task 5.12 lifts the migrated refusal (with copied set)."""
-    return None if e['origin'] == 'new' else f'{e["id"]} is origin {e["origin"]}; the flag is for origin: new only'
+    """Why `retained:` may not name this entry, or None: a migrated entry takes the flag once its copied date is set."""
+    if e['origin'] == 'new' or 'copied' in e:
+        return None
+    return f'{e["id"]} is origin {e["origin"]} with no copied date; the flag needs copied set'
+
+
+def load_overrides(root, by_id):
+    """({id: row}, errors) from the pin file: the guards of migrated volumes whose marker is not .homelab-<id>-data.
+
+    A flagged app names such a marker by replacing the layer's guard command in its own values (Task 5.12); the row
+    is what that command may name. Only CI reads the file. Without it there are no rows.
+    """
+    path = Path(root, OVERRIDES)
+    if not path.exists():
+        return {}, []
+    try:
+        rows = json.loads(path.read_text())
+    except ValueError as exc:
+        return {}, [f'{OVERRIDES}: not JSON: {exc}']
+    if not isinstance(rows, list):
+        return {}, [f'{OVERRIDES}: must be a list of rows']
+    pins, errors = {}, []
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != OVERRIDE_KEYS or not all(isinstance(v, str) for v in row.values()):
+            errors.append(f'{OVERRIDES}: a row must have exactly the string keys {sorted(OVERRIDE_KEYS)}: {row!r}')
+            continue
+        rid, app, kind = row['id'], row['app'], row['kind']
+        if rid in pins:
+            errors.append(f'{OVERRIDES}: duplicate id {rid}')
+        if rid not in by_id:
+            errors.append(f'{OVERRIDES}: {rid} is not in the inventory')
+        elif by_id[rid]['origin'] == 'new':
+            errors.append(f'{OVERRIDES}: {rid} is origin new: the storage VM wrote its marker for the id')
+        if not re.fullmatch(guard_py.NAME, app) or not re.fullmatch(guard_py.NAME, kind):
+            errors.append(f'{OVERRIDES}: {rid}: guard.py refuses app {app!r} or kind {kind!r}')
+        if row['marker_file'] != f'.homelab-{app}-{kind}':  # the flagged argv has no marker-file argument
+            errors.append(f'{OVERRIDES}: {rid}: marker_file must be .homelab-{app}-{kind}, not {row["marker_file"]}')
+        pins[rid] = row
+    return pins, errors
 
 
 def app_params(root, appset):
@@ -193,8 +236,11 @@ def workloads(root, app):
                         yield f'{app["name"]}/{doc.get("kind")}/{inv.dig(doc, "metadata", "name")}', ns, (pod, v), claim
 
 
-def guard_errors(label, e, pod, volume):
-    """Errors in the guard of one pod that mounts the entry's claim through `volume`."""
+def guard_errors(label, e, pod, volume, flagged=None):
+    """Errors in the guard of one pod that mounts the entry's claim through `volume`.
+
+    flagged: for the app whose `retained:` names the entry, the (app, kind) its guard must name.
+    """
     vol = volume['name']
     volumes = {v.get('name'): v for v in pod.get('volumes') or []}
     inits = pod.get('initContainers') or []
@@ -221,6 +267,11 @@ def guard_errors(label, e, pod, volume):
             errors.append(f'{where}: {first["name"]} runs guard.py for {app}, not for {e["id"]}')
     if not all(m.get('readOnly') is True for m in claim_mounts):
         errors.append(f'{where}: {first["name"]} mounts it without read-only')
+    if flagged:
+        name, kind = flagged
+        want = [*GUARD, name, '/retained', *([] if kind == 'data' else [kind])]
+        if first.get('command') != want or first.get('args'):
+            errors.append(f'{where}: {first["name"]} of a flagged app must run exactly {" ".join(want)}, with no args')
     return errors
 
 
@@ -257,6 +308,8 @@ def check(entries, root):
     names = {e['claim']: e for e in entries}
     errors = [f'{e["id"]}: guard.py refuses this id; an origin: new entry needs one it accepts'
               for e in entries if e['origin'] == 'new' and not re.fullmatch(guard_py.NAME, e['id'])]
+    pins, pin_errors = load_overrides(root, by_id)
+    errors += pin_errors
     found = {}
     for app in appset_apps(root):
         errors += flag_errors(app, by_id)
@@ -277,7 +330,9 @@ def check(entries, root):
                 errors.append(f'{label}: claim {ns}/{claim} ({e["id"]}): the guard cannot be checked; this chart '
                               'needs a resolver that gives its pod spec')
             else:
-                errors += guard_errors(label, e, *pod)
+                pin = pins.get(e['id'], {'app': e['id'], 'kind': 'data'})
+                flagged = (pin['app'], pin['kind']) if app['params'].get('retained') == e['id'] else None
+                errors += guard_errors(label, e, *pod, flagged)
     for e in entries:
         users = found.get(e['id'], [])
         if e['origin'] == 'new' or 'copied' in e:

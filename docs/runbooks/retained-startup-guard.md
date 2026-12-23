@@ -23,3 +23,10 @@ and any `<kind>` or marker file) are in its app's `values.yaml`, on the init con
 `/retained-startup/guard.py`; the uid is that container's `runAsUser`. A new app needs only that init container and
 its marker, never a change to the guard or its tests; an app in a new namespace also adds that namespace to the
 template's list.
+
+An app whose `app.yaml` sets `retained: <id>` is the exception: its guard is the init container `0-retained-guard`
+of `templates/retained-guard.yaml`, with the arguments `<id> /retained` and uid 1000. Its `values.yaml` names the
+guard only where it differs: a `command` for a marker that is not `.homelab-<id>-data` (the row for `<id>` in
+`infrastructure/base-configs/files/retained-guard-overrides.json` pins that `<app>` and `<kind>`, and
+`scripts/check-retained-guards.py` refuses any other command), a `securityContext` for another uid. To read what a
+running pod's guard was started with, read the pod's `0-retained-guard` container, not the values file.

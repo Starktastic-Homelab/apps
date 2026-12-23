@@ -1,6 +1,6 @@
 """Tests for templates/retained-guard.yaml (the one-flag guard layer) and scripts/check-retained-guards.py.
 
-The render tests need helm. Offline, set CHART_CACHE to a directory holding app-template-5.3.0.tgz (and any other
+The render tests need helm. Offline, set CHART_CACHE to a directory holding app-template-5.4.0.tgz (and any other
 <chart>-<version>.tgz a test renders); without it the check pulls each chart once from its repo, as CI does.
 """
 import contextlib
@@ -35,6 +35,8 @@ IMAGE = {'repository': 'nginx', 'tag': '1'}
 # Renovate skips tests/ dirs, so the digest lives only in the template.
 PYTHON = 'python@' + yaml.safe_load((ROOT / 'templates/retained-guard.yaml').read_text())['controllers']['main'][
     'initContainers']['0-retained-guard']['image']['digest']
+GUARD = ['python3', '-I', '-B', '/retained-startup/guard.py']
+ROW = {'id': 'f1-flagged', 'app': 'f1', 'kind': 'data', 'marker_file': '.homelab-f1-data'}
 
 
 def entry(i='f1-flagged', namespace='media', claim=None, origin='new', **kw):
@@ -49,6 +51,11 @@ def flagged(name='f1', namespace='media', rid='f1-flagged', values=None, **app):
     v = {'controllers': {'main': {'containers': {'main': {'image': IMAGE}}}}}
     return f'services/{namespace}/{name}', ({'name': name, 'namespace': namespace, 'retained': rid, **app},
                                             inv.merge(v, values or {}))
+
+
+def override(*tail, **guard):
+    """Values of a flagged app that replace the command of the layer's guard (Task 5.12)."""
+    return {'controllers': {'main': {'initContainers': {'0-retained-guard': {'command': [*GUARD, *tail], **guard}}}}}
 
 
 def guard_container(app='f1-canary', root='/data', name='guard', claim_vol='data', ro=True, cm=True):
@@ -75,12 +82,23 @@ def plain(name='f1-canary', namespace='democratic-csi', claim='f1-canary-iscsi',
                   'manifests/deployment.yaml': deploy})
 
 
-def handwritten(claim='audiobookshelf-iscsi'):
-    """audiobookshelf's hand-written app-template guard, on an iSCSI claim."""
-    values = yaml.safe_load((ROOT / 'services/media/audiobookshelf/values.yaml').read_text())
-    values['persistence']['retained-config']['existingClaim'] = claim
-    return 'services/media/audiobookshelf', (
-        yaml.safe_load((ROOT / 'services/media/audiobookshelf/app.yaml').read_text()), values)
+def handwritten():
+    """A hand-written app-template guard on an iSCSI claim: audiobookshelf's values before Task 5.12, frozen here."""
+    guard = {'image': dict(zip(('repository', 'digest'), PYTHON.split('@'))),
+             'command': [*GUARD, 'audiobookshelf', '/retained'],
+             'securityContext': {'runAsNonRoot': False, 'runAsUser': 0, 'runAsGroup': 0}}
+    values = {
+        'controllers': {'main': {'strategy': 'Recreate', 'containers': {'main': {'image': IMAGE}},
+                                 'initContainers': {'retained-state': guard}}},
+        'persistence': {
+            'config': {'enabled': False},
+            'retained-config': {'existingClaim': 'audiobookshelf-iscsi', 'globalMounts': [], 'advancedMounts': {'main': {
+                'main': [{'path': '/config', 'subPath': 'config'}, {'path': '/metadata', 'subPath': 'metadata'}],
+                'retained-state': [{'path': '/retained', 'readOnly': True}]}}},
+            'retained-startup': {'type': 'configMap', 'name': 'retained-startup-guard', 'defaultMode': 292,
+                                 'globalMounts': [], 'advancedMounts': {'main': {'retained-state': [
+                                     {'path': '/retained-startup', 'readOnly': True}]}}}}}
+    return 'services/media/audiobookshelf', ({'name': 'audiobookshelf', 'namespace': 'media'}, values)
 
 
 def dump(path, data):
@@ -120,8 +138,10 @@ class Base(unittest.TestCase):
         self.addCleanup(d.cleanup)
         self.dir = d.name
 
-    def check(self, entries, apps, appset=None):
+    def check(self, entries, apps, appset=None, overrides=None):
         root = tree(self.dir, dict(apps), appset)
+        if overrides is not None:  # the pin file; a string is written as it is
+            dump(root / chk.OVERRIDES, overrides if isinstance(overrides, str) else json.dumps(overrides))
         return chk.check(entries, root)
 
     def errs_with(self, errors, *words):
@@ -263,7 +283,8 @@ class Coverage(Base):
     def test_flag_rules(self):
         cases = [
             ('<id>-iscsi', [entry(claim='f1-flagged-data')], [flagged()]),
-            ('migrated', [entry(origin='migrated', copied='2026-12-01')], [flagged()]),
+            # The flag's own phrase: check() also says "migrated with no copied date" for the same entry.
+            ('the flag needs copied set', [entry(origin='migrated')], [flagged()]),
             ('not in the inventory', [], [flagged()]),
             ('non-empty string', [], [flagged(rid='')]),
             ('no guard layer', [entry('f1-canary', namespace='democratic-csi', claim='f1-canary-iscsi')],
@@ -360,6 +381,66 @@ class Coverage(Base):
                   'persistence': {'data': {'existingClaim': 'db-iscsi', 'advancedMounts': {'main': {'guard': []}}}}}
         e = entry('db', namespace='databases', claim='db-iscsi')
         self.errs_with(self.check([e], [('services/data/db', (app, values))]), 'db-iscsi', 'cannot be checked')
+
+
+class FlaggedGuard(Base):
+    """Task 5.12: a migrated entry with copied may take the flag; the pin file says which argv its guard may run."""
+    COPIED = entry(origin='migrated', copied='2026-12-01')
+
+    def test_copied_migrated_entry_takes_the_flag(self):
+        self.assertEqual(self.check([self.COPIED], [flagged()]), [])
+
+    def test_override_argv_needs_its_row(self):
+        app = flagged(values=override('f1', '/retained'))
+        self.assertEqual(self.check([self.COPIED], [app], overrides=[ROW]), [])
+        self.errs_with(self.check([self.COPIED], [app]), 'must run exactly', 'guard.py f1-flagged /retained,')
+        self.errs_with(self.check([self.COPIED], [flagged()], overrides=[ROW]), 'must run exactly',
+                       'guard.py f1 /retained,')
+
+    def test_kind_is_written_only_when_it_is_not_data(self):
+        row = {**ROW, 'kind': 'config', 'marker_file': '.homelab-f1-config'}
+        self.assertEqual(self.check([self.COPIED], [flagged(values=override('f1', '/retained', 'config'))],
+                                    overrides=[row]), [])
+        self.errs_with(self.check([self.COPIED], [flagged(values=override('f1', '/retained'))], overrides=[row]),
+                       'must run exactly', 'guard.py f1 /retained config,')
+        self.errs_with(self.check([self.COPIED], [flagged(values=override('f1', '/retained', 'data'))],
+                                  overrides=[ROW]), 'must run exactly', 'guard.py f1 /retained,')
+
+    def test_flagged_guard_runs_exactly_the_pinned_argv(self):
+        cases = {
+            'missing -I': {'command': ['python3', '-B', '/retained-startup/guard.py', 'f1-flagged', '/retained']},
+            'extra args': {'args': ['config']},
+            'marker file': {'command': [*GUARD, 'f1-flagged', '/retained', 'data', '.homelab-other-data']},
+        }
+        for e in (entry(), self.COPIED):
+            for case, guard in cases.items():
+                with self.subTest(origin=e['origin'], case=case):
+                    values = {'controllers': {'main': {'initContainers': {'0-retained-guard': guard}}}}
+                    self.errs_with(self.check([e], [flagged(values=values)]), 'f1-flagged', 'must run exactly')
+
+    def test_bad_rows_fail(self):
+        cases = [
+            ('not JSON', '[{'),
+            ('must be a list', {'rows': [ROW]}),
+            ('exactly the string keys', [{k: v for k, v in ROW.items() if k != 'kind'}]),
+            ('exactly the string keys', [{**ROW, 'uid': '0'}]),
+            ('exactly the string keys', [{**ROW, 'kind': 1}]),
+            ('duplicate id', [ROW, ROW]),
+            ('other is not in the inventory', [{**ROW, 'id': 'other'}]),
+            ('guard.py refuses', [{**ROW, 'app': 'F1', 'marker_file': '.homelab-F1-data'}]),
+            ('guard.py refuses', [{**ROW, 'kind': 'x-', 'marker_file': '.homelab-f1-x-'}]),
+            ('marker_file must be .homelab-f1-data', [{**ROW, 'marker_file': '.homelab-other-data'}]),
+        ]
+        for word, rows in cases:
+            with self.subTest(case=word, rows=rows):
+                self.errs_with(self.check([self.COPIED], [flagged()], overrides=rows), chk.OVERRIDES, word)
+        # An origin: new marker is written by the storage VM for the id: no row may rename it.
+        self.errs_with(self.check([entry()], [flagged()], overrides=[ROW]), chk.OVERRIDES, 'origin new')
+
+    def test_rows_for_unflagged_ids_are_valid(self):
+        """The rows land before the apps convert: a row for an entry that no app flags yet is no error."""
+        hand = plain(name='hand', namespace='media', claim='f1-flagged-iscsi', inits=[guard_container(app='f1')])
+        self.assertEqual(self.check([self.COPIED], [hand], overrides=[ROW]), [])
 
 
 LIVE = 'homelab.starktastic.net/live-secret-data'

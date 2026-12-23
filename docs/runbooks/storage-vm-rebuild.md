@@ -106,7 +106,8 @@ has no destroy guard, and a rebuild is not done while the guard is lifted.
    and that is how the retained data disks attach. Moving to a newer provider is its own decision, with its own
    read of the diff, and never part of a rebuild.
 3. **Update the branch and read the plan.** Right before the drain, update the branch onto `main` (strict
-   protection needs it). That is a new head: wait for the plan comment that names it. Expected:
+   protection needs it). That is a new head, and `main` may have moved to another provider: run the gate of step 2
+   again, on both. Then wait for the plan comment that names the new head. Expected:
    - every check green, `Offline cluster rebuild policy` too; `Apply gate` waits for the label;
    - k3s plan `No changes.`; storage plan `Plan: 1 to add, 1 to change, 1 to destroy.`;
    - the disk blocks before and after are identical: `virtio1` and `virtio2` keep their volids,
@@ -275,6 +276,7 @@ There is no way back to the old root once the apply has destroyed it. Every step
   Release the lock only with **Ben OK**. `repository_dispatch` skips the storage root, so the fix is a new terraform
   PR; keep `prevent_destroy = false` in it if the VM is tainted or half-created.
 - The delete failed and left the old VM stopped: `[P]` `qm start <D1:storage_vmid>`. **Ben OK.** Then follow "VM down".
+  The nodes stay cordoned: the uncordon rule of the clone-check row holds here too.
 - The host reset during the rebuild: the storage VM has `onboot 1` and, before "After the rebuild" step 2, no
   `startup` line; the nodes come back cordoned; a dead job may leave the lock. Read the lock and
   `qm status <D1:storage_vmid>`, then go on from the first step whose expected output is not met

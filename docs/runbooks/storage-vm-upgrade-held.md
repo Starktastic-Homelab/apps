@@ -65,7 +65,9 @@ Where commands run:
 12. **The assert play.** Dispatch `storage.yml`. **Ben OK.**
     `[W]` `gh workflow run storage.yml -R Starktastic-Homelab/ansible --ref main` `(not rehearsed)`.
     Expected: green, "Refuse stock LVM activation" passes, no changes beyond the targets it already had.
-13. **Start the writers** as in `storage-vm-rebuild.md` "After the rebuild", step 5.
+13. **Start the writers. Ben OK.** "Writer drain" left all three nodes cordoned. An upgrade has no export gate and no
+    `before.txt`: the gate here is the passed boot check of step 9 and the green assert play of step 12. Then
+    uncordon and watch as in `storage-vm-rebuild.md` "After the rebuild", step 5: the workers first, the master last.
 
 ## Undo
 

@@ -1,6 +1,7 @@
 name: filebrowser
 namespace: operations
 deployPhase: services
+retained: filebrowser
 manifests: true
 helmManifests: true
 ingress:

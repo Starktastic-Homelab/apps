@@ -1,6 +1,7 @@
 name: qbittorrent-ru
 namespace: media
 deployPhase: services
+retained: qbittorrent-ru
 baseApp: services/media/qbittorrent
 valuesOverride: true
 

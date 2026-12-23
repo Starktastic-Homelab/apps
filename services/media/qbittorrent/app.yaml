@@ -1,6 +1,7 @@
 name: qbittorrent
 namespace: media
 deployPhase: services
+retained: qbittorrent
 
 ingress:
   enabled: true

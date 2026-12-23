@@ -74,9 +74,10 @@ Rehearsed only in the F21 form: an `e2fsck -fn` and then `-fy` on two lab filesy
    `e2fsck -fn /dev/<vg>/<id>`. Expected: `Warning! /dev/<vg>/<id> is in use.` (LIO holds it open), passes 1-5, and
    exit 0. Any error it reports goes to Ben before step 5. The lab ran it with `-F` too.
 4. **Lock, then the copy** (D11). The maintenance lock is `FREE`; take it, **Ben OK**, `[R]`
-   `sh /run/homelab-cutover/lock.sh acquire storage-fsck-<id> claude-code/storage-fsck-<id>/<UTC ts>` (one row)
-   `(not rehearsed)`. Expected: one line `storage-cutover:storage-fsck-<id> <owner> <created_at>` (the prefix is
-   hardcoded). `lock.sh` is staged only by migration plan Task 4.0 Step 9; stage it first if needed.
+   `sh /var/lib/homelab-maintenance/bin/lock.sh acquire storage-fsck-<id> claude-code/storage-fsck-<id>/<UTC ts>`
+   (one row) `(not rehearsed)`. Expected: one line `storage-cutover:storage-fsck-<id> <owner> <created_at>` (the
+   prefix is hardcoded). `lock.sh` is installed by ansible `deploy.yml`. Before the first use, check both hashes
+   (`storage-vm-cutover.md`, "Before you start").
    For the copy, Ben picks one `(not rehearsed)`:
    - a TrueNAS snapshot of `apps/k3s-block` taken after the drain. It holds the whole disk, crash-consistent, and
      costs no VG space;
@@ -106,8 +107,8 @@ Rehearsed only in the F21 form: an `e2fsck -fn` and then `-fy` on two lab filesy
 7. Start the app as in "Restage" step 4. Expected: no `mounting fs with errors` line.
 8. Drop the copy when the app is verified: delete the LVM snapshot (`lvremove`, **Ben OK**), or let the TrueNAS
    snapshot expire. Then release the lock, **Ben OK**, `[R]`
-   `sh /run/homelab-cutover/lock.sh release storage-fsck-<id> <owner>` (one row) `(not rehearsed)`. Expected:
-   `released`. Then dispatch `storage.yml`, **Ben OK**, `[W]` `gh workflow run storage.yml -R
+   `sh /var/lib/homelab-maintenance/bin/lock.sh release storage-fsck-<id> <owner>` (one row) `(not rehearsed)`.
+   Expected: `released`. Then dispatch `storage.yml`, **Ben OK**, `[W]` `gh workflow run storage.yml -R
    Starktastic-Homelab/ansible --ref main` `(not rehearsed)`. Expected: a green run, so anything skipped under the
    lock applies now. Any stop between steps 4 and 8 keeps the lock until Ben decides.
 

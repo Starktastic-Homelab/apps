@@ -36,10 +36,11 @@ Where commands run:
 1. **Read what is pending.** `[S]` `apt-get update` then `apt list --upgradable` and `apt-mark showhold`
    `(not rehearsed)`. Expected: the three held packages, plus whatever else is pending. Read the Debian changelog of
    each held package before going on.
-2. **Lock.** **Ben OK.** `[R]` `sh /run/homelab-cutover/lock.sh acquire storage-upgrade
-   claude-code/storage-upgrade/<UTC ts>` (one row) `(not rehearsed)`. `lock.sh` is staged only by migration plan
-   Task 4.0 Step 9; stage it first if this runs before Part 4. It hardcodes the cutover prefix, so the operation reads
-   `storage-cutover:storage-upgrade` (as the Task 5.x scale gate does). Hourly `storage.yml` runs then skip.
+2. **Lock.** **Ben OK.** `[R]` `sh /var/lib/homelab-maintenance/bin/lock.sh acquire storage-upgrade
+   claude-code/storage-upgrade/<UTC ts>` (one row) `(not rehearsed)`. `lock.sh` is installed by ansible
+   `deploy.yml`. Before the first use, check both hashes (`storage-vm-cutover.md`, "Before you start"). It hardcodes
+   the cutover prefix, so the operation reads `storage-cutover:storage-upgrade` (as the Task 5.x scale gate does).
+   Hourly `storage.yml` runs then skip.
 3. **Drain the writers.** `storage-vm-rebuild.md` "Writer drain", every step. Expected: no Pod mounts a storage VM
    volume, `[S]` `targetcli sessions` lists none.
 4. **Hold the fencer.** `[S]` `vgchange --devices /dev/disk/by-id/virtio-retained --addtag hold_fence retained`
@@ -59,7 +60,7 @@ Where commands run:
    Expected: the boot check passes (`StorageBootCheckFailed` stays quiet), the targets come back, the fencer is active.
 10. **Restore the fence hold.** If step 4 added `hold_fence`: `[S]`
     `vgchange --devices /dev/disk/by-id/virtio-retained --deltag hold_fence retained` `(not rehearsed)`.
-11. **Release the lock.** **Ben OK.** `[R]` `sh /run/homelab-cutover/lock.sh release storage-upgrade
+11. **Release the lock.** **Ben OK.** `[R]` `sh /var/lib/homelab-maintenance/bin/lock.sh release storage-upgrade
     claude-code/storage-upgrade/<UTC ts>` (one row). Expected: `released`.
 12. **The assert play.** Dispatch `storage.yml`. **Ben OK.**
     `[W]` `gh workflow run storage.yml -R Starktastic-Homelab/ansible --ref main` `(not rehearsed)`.

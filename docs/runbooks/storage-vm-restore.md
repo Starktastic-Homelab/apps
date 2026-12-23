@@ -33,8 +33,9 @@ step 3 is the only protection against the reconcile recreating later volumes emp
 an automatic ledger mirror).
 
 1. **Lock, window, drain, record.**
-   - Take the maintenance lock under this runbook's own owner and nonce, as in `storage-vm-cutover.md` "Lock":
-     `[R]` `sh /run/homelab-cutover/lock.sh acquire storage-restore claude-code/storage-restore/<UTC ts>`, one row.
+   - Take the maintenance lock under this runbook's own owner, as in `storage-vm-cutover.md` "Lock": `[R]`
+     `sh /var/lib/homelab-maintenance/bin/lock.sh acquire storage-restore claude-code/storage-restore/<UTC ts>`, one
+     row.
      **Ben OK.** `(not rehearsed)`
    - Add the deny syncWindow. Scale every retained writer to 0 and confirm each unstage, as in
      `storage-vm-rebuild.md` "Writer drain": the restore cuts I/O far longer than `replacement_timeout`.
@@ -115,7 +116,7 @@ an automatic ledger mirror).
      stays set: change nothing. Only if step 1 recorded no `hold_fence`, delete it with `--deltag hold_fence`.
    - The same dispatch as in step 5, **Ben OK**. Expected: green, `failed=0`, and the lock still held by this
      runbook's owner (the same `[R]` read).
-   - Release the lock: `[R]` `sh /run/homelab-cutover/lock.sh release storage-restore
+   - Release the lock: `[R]` `sh /var/lib/homelab-maintenance/bin/lock.sh release storage-restore
      claude-code/storage-restore/<UTC ts>` (step 1's suffix and owner), one row; expected `released`. This is the
      "another `claude-code/` owner" row of `storage-vm-cutover.md` "Stale lock" step 2.
    - Dispatch `storage.yml`, now with no `held_lock_owner`. **Ben OK.** `[W]` `gh workflow run storage.yml -R
@@ -194,7 +195,7 @@ Names:
    `systemctl is-active storage-backup.timer`. If it is `active`, **Ben OK:** `[S]`
    `systemctl stop storage-backup.timer`. A run that started mid-restore would snapshot the half-restored volume and
    record it as a success. A stopped timer does not survive a reboot (see "Reboot mid-restore").
-3. **Lock.** **Ben OK.** `[R]` `sh /run/homelab-cutover/lock.sh acquire storage-restore
+3. **Lock.** **Ben OK.** `[R]` `sh /var/lib/homelab-maintenance/bin/lock.sh acquire storage-restore
    claude-code/storage-restore/<UTC ts>`, one row, as in "Whole-disk restore" step 1. Hourly `storage.yml` runs now
    skip with the lock-held warning.
 4. **Hold and drain the app.** As in `storage-vm-rebuild.md` "Writer drain", for this one app only: the deny
@@ -231,7 +232,7 @@ One whole volume:
    and bring it to Ben.
 3. **Ben OK.** `[S]` the same without `--dry-run`, then `storage-reconcile boot-check`. Expected: both rc 0; the
    export of `<id>` binds LUN 0 to `/dev/<vg>/<id>` again (lab: `boot-check` rc 0).
-4. Release the lock: `[R]` `sh /run/homelab-cutover/lock.sh release storage-restore
+4. Release the lock: `[R]` `sh /var/lib/homelab-maintenance/bin/lock.sh release storage-restore
    claude-code/storage-restore/<UTC ts>`, one row. Expected `released`. **Ben OK.**
 5. Only if step 2 of "Drop the export" recorded the timer `active`: `[S]` `systemctl start storage-backup.timer`.
    Remove the syncWindow, scale the writer back up. **Ben OK** for each. Expected: the app starts on the restored

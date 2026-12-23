@@ -5,12 +5,13 @@ Check 1). Gate F2 (migration plan Task 3.8) ran it on 2026-11-25 (PASS); Task 5.
 with the memtest reboot (memory `pve-memtest-plan`); see "Shutdown order" for what that costs.
 
 Where commands run:
-- `[P]`: root on pve, through the helper from the workstation. The runner is down for part of this.
+- `[P]`: root on pve, `ssh pve` from the workstation `homelab-ws`. The runner is down for part of this.
 - `[S]`: root on the storage VM, `qm guest exec <D1:storage_vmid>` from pve. ASCII only, no `$`, no single quotes.
 - `[R]`: root on VM300 (the runner), `qm guest exec 300`. `[K]`: `k3s kubectl` on the master. `[W]`: the workstation.
 
 The rows: `~/.cache/claude-homelab-live/storage-migration/f2rows.py gate|regate|post` writes
-`evidence/3.8/rows-<mode>.json`, read-only, run through the helper (`live.py <rows.json>`). It reads
+`evidence/3.8/rows-<mode>.json`, read-only. Each row holds one shell line for pve: run it with `ssh pve` from the
+workstation (the helper that ran a whole rows file was removed on 2026-12-15). It reads
 `evidence/3.3/rows-post.json` and `evidence/3.7/rows-base.json` and hard-codes F2's scale:
 - VMIDs 100, 101, 200-202 and 300; workers 201/202 for the wwn and journal reads; the `evidence/3.8/` output path;
 - the `f1-canary` labels; the `sv` row's `lvs` on `regen` only; the 3.7 `ident` row's `blkid`, which reads
@@ -121,8 +122,8 @@ risk on 2026-11-25; no cron or timer is paused.
 ## Shutdown order
 
 1. `[P]` **Ben OK.** Record the old boot_id, then
-   `systemd-run --on-active=5 --unit=f2-host-reboot systemctl reboot`, so the helper call returns first. Never a plain
-   `systemctl reboot` through `live.py`. T0 is 5 s later. Poll `cat /proc/sys/kernel/random/boot_id` until it changes.
+   `systemd-run --on-active=5 --unit=f2-host-reboot systemctl reboot`, so the `ssh pve` call returns first. Never a
+   plain `systemctl reboot` in that call. T0 is 5 s later. Poll `cat /proc/sys/kernel/random/boot_id` until it changes.
    Ben watches POST on JetKVM.
    - pve's own `stopall` order is what gets tested.
    - Unordered guests stop first (the k3s VMs and VM300), then the storage VM (`order=2`), then VM 100 (`order=1`)

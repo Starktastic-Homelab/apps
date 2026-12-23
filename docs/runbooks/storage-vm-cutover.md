@@ -25,12 +25,16 @@ Names, from the Task 4.W row: `<id>`, `<ns>`, `<app>` (the Argo Application), `<
 
 ## Before you start
 
-- Task 4.0 is done: `capacity_rule`, `freeze_checks`, `syncwindow_form`, `tool_host`, `gate_coverage` and the helper in
-  `/run/homelab-cutover/` (`lock.sh`, `watch.sh`).
+- Task 4.0 is done: `capacity_rule`, `freeze_checks`, `syncwindow_form`, `tool_host`, `gate_coverage`.
+- `lock.sh` and the helper `maintenance_lock.py` are in `/var/lib/homelab-maintenance/bin/` on VM300;
+  `/usr/local/sbin/cutover-watch.sh` is on the master. The ansible deploy installs all three. Before the first use,
+  check both hashes: `[R]` `sha256sum /var/lib/homelab-maintenance/bin/lock.sh
+  /var/lib/homelab-maintenance/bin/maintenance_lock.py` equals, file by file, `[W]`
+  `git -C <ansible> show origin/main:scripts/<file> | sha256sum`.
 - **Ben OK** at every merge, apply, scale, patch, delete and lock change. Each one is marked.
 - One cutover at a time. The next starts only after the previous one released its lock.
 - **The freeze rule.** From the inventory PR until the lock is released, nothing merges in packer, terraform or
-  ansible, and no drift or Debian-ISO PR is merged. An ansible merge restarts k3s on every node.
+  ansible, and no drift or Debian-ISO PR is merged. An ansible merge runs the full deploy.
 - **The clone rule.** Before every `precheck`, `render` and `verify-teardown`, the tool host's apps clone is a clean
   detached `origin/main` that contains the latest cutover merge (Task 4.T, Clone rule). A stale clone is a stop.
 - Outside every backup window (ansible `docs/backup-and-restore.md`, "Schedules"; migration plan, Global constraints).
@@ -78,10 +82,11 @@ Read-only. Stop here if any check fails; the growth runbook "Dataset full" and B
 The cutover holds the maintenance lock from here to the teardown, so no `storage.yml` or deploy run changes the
 storage VM under it.
 
-1. **Ben OK.** `[R]` `sh /run/homelab-cutover/lock.sh acquire <id> claude-code/storage-cutover-<id>/<UTC ts>`, one row.
+1. **Ben OK.** `[R]`
+   `sh /var/lib/homelab-maintenance/bin/lock.sh acquire <id> claude-code/storage-cutover-<id>/<UTC ts>`, one row.
    For a D14 pair the first argument is `<id1>:<id2>`.
    Expected: `storage-cutover:<id> claude-code/storage-cutover-<id>/<ts> <time>`. The script refuses if
-   `operation.json` exists. The nonce stays in the root-only file and is never printed.
+   `operation.json` exists. The nonce stays in `operation.json` and is never printed.
 2. Write the owner into `<ev>/facts.md`. Re-run `freeze_checks`. Expected: all empty.
 3. Hourly `storage.yml` runs now skip with the lock-held warning. That is expected.
 
@@ -149,7 +154,7 @@ Read-only.
 ## Lift the hold and the 6-minute watch
 
 1. **Ben OK.** `[K-host]` `systemd-run --unit=cutover-watch-<id> -p RemainAfterExit=yes
-   -p StandardOutput=file:/run/cutover-watch-<id>.log sh /run/homelab-cutover/watch.sh <app> <ns> <selector>`.
+   -p StandardOutput=file:/run/cutover-watch-<id>.log sh /usr/local/sbin/cutover-watch.sh <app> <ns> <selector>`.
 2. **Ben OK.** Re-read the project (`<rv2>`), check index `<i>` is still `storage-cutover:<id>`, then remove only that
    window with `test` ops on `resourceVersion`, `description` and `applications` (Task 4.T Step 8.2). Expected:
    `patched`; the windows from the hold's step 1 are left.
@@ -183,7 +188,7 @@ The old binding files go; the old image stays as the rollback copy.
    `migrate-dst-<id>`, then PVs `migrate-src-<id>` and `migrate-dst-<id>`. Both PVs are `Retain`: no data is touched.
 2. History (no copy tool since Task 5.9).
    `[TOOL]` `cd <apps clone> && python3 scripts/storage/migrate_volume.py verify-teardown <id>`. Expected: exit 0.
-3. **Ben OK.** `[R]` `sh /run/homelab-cutover/lock.sh release <id> <owner>`, one row. Expected: `released`.
+3. **Ben OK.** `[R]` `sh /var/lib/homelab-maintenance/bin/lock.sh release <id> <owner>`, one row. Expected: `released`.
    Then dispatch `storage.yml`, **Ben OK**, `[W]` `gh workflow run storage.yml -R Starktastic-Homelab/ansible --ref
    main` `(not rehearsed)`. Expected: a green run. A change that merged under the lock (the switch PR's lock-held
    skip) applies now, not at the next hourly run (up to about 3 h away across the D29 window skips).
@@ -233,7 +238,8 @@ step. The gauge can be an hour old: confirm against the real file before acting.
      `lock.sh release` after the teardown (Teardown step 3). `maintenance-lock-release.md` refuses `claude-code/`
      owners.
    - Another `claude-code/` owner (a ledger fix, an offline `e2fsck`, an upgrade window, the scale gate; operation
-     `storage-cutover:<suffix>`): released by whoever took it, with `lock.sh release <suffix> <owner>`.
+     `storage-cutover:<suffix>`): released by whoever took it, with `lock.sh release <suffix> <owner>`. It is
+     meant to work after a VM300 reboot `(not rehearsed)`.
 
 ## NodeStage login retry
 

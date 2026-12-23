@@ -24,12 +24,13 @@ Names: `<vg>` is `retained` or `regen`; `<pv>` is its PV, `/dev/disk/by-id/virti
     OK. That doc has no section for `storage.yml`; its owner shape (`Starktastic-Homelab/ansible/<run>/<attempt>`)
     and stage `acquired` match its ansible deploy case (3.6).
 - Do the tag work while no `storage.yml` run is in progress: take the lock, **Ben OK**, `[R]`
-  `sh /run/homelab-cutover/lock.sh acquire storage-ledger-<id> claude-code/storage-ledger-<id>/<UTC ts>` (one row)
+  `sh /var/lib/homelab-maintenance/bin/lock.sh acquire storage-ledger-<id> claude-code/storage-ledger-<id>/<UTC ts>`
+  (one row)
   `(not rehearsed)`, and release it after with `lock.sh release storage-ledger-<id> <owner>`. Then dispatch
   `storage.yml`, **Ben OK**, `[W]` `gh workflow run storage.yml -R Starktastic-Homelab/ansible --ref main`
-  `(not rehearsed)`, so "the next run" below is now, not up to about 3 h away (D29). `lock.sh` is staged
-  only by migration plan Task 4.0 Step 9; stage it first if needed. Its operation reads
-  `storage-cutover:storage-ledger-<id>` (the prefix is hardcoded).
+  `(not rehearsed)`, so "the next run" below is now, not up to about 3 h away (D29). `lock.sh` is installed
+  by ansible `deploy.yml`. Before the first use, check both hashes (`storage-vm-cutover.md`, "Before you start").
+  Its operation reads `storage-cutover:storage-ledger-<id>` (the prefix is hardcoded).
 - Outside every backup window (ansible `docs/backup-and-restore.md`, "Schedules"). A manual `storage.yml` dispatch does
   not skip inside one; only the scheduled runs do (D29).
 - No writer is touched, so no deny syncWindow.

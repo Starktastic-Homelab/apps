@@ -1,0 +1,38 @@
+[
+  {
+    "id": "microbin-config",
+    "app": "microbin",
+    "kind": "data",
+    "marker_file": ".homelab-microbin-data"
+  },
+  {
+    "id": "paperless-data",
+    "app": "paperless",
+    "kind": "data",
+    "marker_file": ".homelab-paperless-data"
+  },
+  {
+    "id": "autobrr",
+    "app": "autobrr",
+    "kind": "config",
+    "marker_file": ".homelab-autobrr-config"
+  },
+  {
+    "id": "stirling-pdf-config",
+    "app": "stirling-pdf",
+    "kind": "data",
+    "marker_file": ".homelab-stirling-pdf-data"
+  },
+  {
+    "id": "bytestash-data",
+    "app": "bytestash",
+    "kind": "data",
+    "marker_file": ".homelab-bytestash-data"
+  },
+  {
+    "id": "convertx-config",
+    "app": "convertx",
+    "kind": "data",
+    "marker_file": ".homelab-convertx-data"
+  }
+]

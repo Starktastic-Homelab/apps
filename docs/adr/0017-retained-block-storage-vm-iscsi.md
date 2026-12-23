@@ -472,7 +472,8 @@ replica for their 2-week retention.
   A new `/config` app is therefore one inventory entry plus one `app.yaml` line, which is requirement 4. It fails
   closed: an empty id fails the render, a missing layer leaves the inventory claim unconsumed (CI rejects it), and an
   id with no inventory entry leaves the pod Pending.
-  The flag starts with `origin: new` only.
+  The flag takes an `origin: new` entry and, since migration plan Task 5.12, a migrated entry whose `copied` date is
+  set.
 - **Shared guard code holds no app names** (D46, Ben 2026-11-22). Adding a stateful app must never mean editing shared
   guard code. The group scripts under `infrastructure/base-configs/templates/*-block-storage/` used to break that:
   they listed apps by name. apps#1707 replaced them, and every per-app guard, with the generic guard above (D47).
@@ -484,11 +485,14 @@ replica for their 2-week retention.
     has closed, because the reverse source gate copies the hand-wired guard), app-template apps can move to
     `retained: <id>`. Volumes the layer cannot serve (other charts, StatefulSet controllers, second volumes) and the
     NFS-side guards keep their hand-wired generic guard.
-  - **Marker names that differ from the id** (about ten, autobrr's in a different shape) come from an apps-only file in
-    the shape of `infrastructure/base-configs/files/ordinary-file-volumes.json` with per-id `app`, `kind` and
-    `marker_file` fields (apps#1707 dropped that file's unread `marker`/`identity` fields), which ansible never reads. How they
-    reach the layer's command is open until migration plan Task 5.12: the layer renders inside each app's chart and
-    cannot read base-configs files. Markers on retained data are never rewritten to fit the id.
+  - **Marker names that differ from the id** (autobrr's in a different shape) are pinned in an apps-only file,
+    `infrastructure/base-configs/files/retained-guard-overrides.json`: one row per id with `app`, `kind` and
+    `marker_file`. ansible never reads it. The layer renders inside each app's chart and cannot read base-configs
+    files, so such an app replaces the command of the layer's guard in its own `values.yaml`
+    (`controllers.main.initContainers.0-retained-guard.command`), and apps CI (`scripts/check-retained-guards.py`)
+    accepts exactly `python3 -I -B /retained-startup/guard.py <app> /retained [<kind>]` with no `args`: the row's
+    `<app>` and `<kind>`, or `<id>` and `data` where there is no row; `<kind>` is written only when it is not `data`
+    (migration plan Task 5.12). Markers on retained data are never rewritten to fit the id.
   - **The freeze.** apps CI keeps `guard.py` free of app names and refuses any ConfigMap named `*retained*` that app
     values mount, other than `retained-startup-guard`. An `origin: new` volume's guard must be `guard.py` called with
     its id. `retained-startup-guard` stays: the hand-wired guards and the one-flag layer both mount it.

@@ -18,9 +18,11 @@ PVC are rendered from the retained inventory, so they survive a cluster rebuild 
 Git. The old Proxmox CSI binding `autobrr-config-block` was removed (#1780); its image
 `k3s-block:9999/vm-9999-autobrr.raw` is kept unchanged as a rollback copy.
 
-The read-only startup init container runs the generic marker guard (`infrastructure/base-configs/files/retained-startup/guard.py`, ConfigMap `retained-startup-guard`) as
-`autobrr /config config`: `/config/.homelab-autobrr-config` must be a regular file
-holding exactly `homelab/autobrr/config/v1` and a newline. It checks no config,
+The read-only startup init container runs the generic marker guard (`infrastructure/base-configs/files/retained-startup/guard.py`, ConfigMap `retained-startup-guard`) for
+app `autobrr`, kind `config`: `.homelab-autobrr-config` in the volume's root must be a
+regular file holding exactly `homelab/autobrr/config/v1` and a newline. The marker's
+name differs from the id's default (`.homelab-autobrr-data`), so
+`infrastructure/base-configs/files/retained-guard-overrides.json` pins it. It checks no config,
 SQLite header or schema, and it does not create files or replace the stock
 application's WAL recovery. A missing or wrong marker blocks startup pending
 verified recovery.

@@ -62,6 +62,9 @@ The taint is exactly `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute` 
    - **`StorageFencerBlind`**: no API success for 10 minutes, or a stale textfile. If `StorageFenceDraining` also
      fires, it is the same wait. A 401 after a k3s rebuild or a token rotation: dispatch `storage.yml` (**Ben OK**),
      which copies the new token and restarts the fencer (lab B6 Step 9).
+   - **`StorageFencerRefusing`**: a worker has been NotReady for over 5 minutes and the fencer does not fence it. The
+     `reason` label is the reason word of the journal line in step 3; the two waiting reasons never fire it. Under
+     `hold_fence` or `hold_create` nothing fences the worker until someone acts: "Manual fence".
    - **`NodeOutOfServiceTaintStuck`**: an out-of-service taint present for over 15 minutes. Check `status`: a taint
      with no `fenced:` tag is a leftover; one with a tag waits for the worker's reboot.
 

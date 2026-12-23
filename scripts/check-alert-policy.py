@@ -456,6 +456,13 @@ for alert, series, at, expected in [
      [(f'{{__name__="storage_fence_active",{S},node="worker-01"}}', 1)]),
     ("StorageFenceFailed", [(f"storage_fence_failures_total{{{S}}}", "0+1x30")], "30m",
      [(f'{{{S}}}', 10)]),
+    # Refusing: a hold fires (with both holds set the fencer reports hold_create); a waiting reason stays quiet.
+    ("StorageFencerRefusing", [(f'storage_fencer_refusing{{{S},node="worker-01",reason="hold_fence"}}', "1x30")], "30m",
+     [(f'{{__name__="storage_fencer_refusing",{S},node="worker-01",reason="hold_fence"}}', 1)]),
+    ("StorageFencerRefusing", [(f'storage_fencer_refusing{{{S},node="worker-01",reason="hold_create"}}', "1x30")], "30m",
+     [(f'{{__name__="storage_fencer_refusing",{S},node="worker-01",reason="hold_create"}}', 1)]),
+    ("StorageFencerRefusing",
+     [(f'storage_fencer_refusing{{{S},node="worker-01",reason="not-ready-too-short"}}', "1x30")], "30m", []),
     # Draining: a start over 120 s old fires (worker-01 idle at 0 stays quiet); 60 s old, exactly 120 s old (strict),
     # and a fresh start every minute (repeated failed proofs) do not.
     ("StorageFenceDraining",

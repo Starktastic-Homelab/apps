@@ -644,7 +644,10 @@ images.**
 **Visibility.** The fencer logs every step. Through the textfile collector it exports `storage_fence_active{node}`,
 `storage_fence_failures_total`, `storage_fencer_last_api_success_timestamp_seconds` and
 `storage_fencer_api_errors_total{code}`, with 401/403 counted apart from unreachable, and
-`storage_fence_acl_delete_started_timestamp_seconds{node}` (0 when no ACL delete runs). apps alerts on:
+`storage_fence_acl_delete_started_timestamp_seconds{node}` (0 when no ACL delete runs). Each loop it also writes
+`storage_hold_fence` (1 while the `hold_fence` tag is set, else 0; absent in a loop that did not read the tags) and
+one `storage_fencer_refusing{node,reason}` series per worker that is not Ready and not fenced, with the reason word of
+its journal line. apps alerts on:
 
 - `StorageWorkerFenced`: a fenced worker needs a reboot. One that is `Ready` on its fenced bootID, or on a bootID
   already seen, may be a resumed or rolled-back hung boot: reboot it, and never unfence it by hand (lab F8);
@@ -656,6 +659,9 @@ images.**
 - `StorageFencerBlind`: no API success for 10 minutes, a stale textfile, or either series gone for 5 minutes
   (`absent_over_time`, so one failed scrape does not page), so a fencer that silently stops working is
   noticed. If `StorageFenceDraining` is firing, it is the same wait: do not restart the fencer;
+- `StorageFencerRefusing`: a `storage_fencer_refusing` series held for 2 minutes with any reason but the two waiting
+  ones (`not-ready-too-short`, `watch-too-short`), so a worker that is NotReady past 300 s and not fenced pages,
+  whether a hold, `foreign-va`, `no-peer` or `one-at-a-time` stops the fence;
 - an out-of-service taint present for over 15 minutes, from kube-state-metrics `kube_node_spec_taint`, which does not
   depend on the fencer.
 
@@ -1026,8 +1032,6 @@ adversarial verifier.
   run until fixed by hand (`lv-missing` is in `BLOCKING`, reconcile.py:27, so the dry run stops every apply, other
   entries included); since a failed run keeps the lock (D31), it then stops later runs (lab B5): whether to close
   that gap.
-- Whether the fencer exports a `storage_fencer_refusing{node,reason}` gauge, so a long `hold`, `foreign-va` or
-  `no-peer` refusal reaches Prometheus (lab B6 Step 9).
 - A live check or alert that kube-controller-manager runs with `disable-force-detach-on-timeout=true`.
 - Whether one worker can carry all 33 retained volumes at once (sessions, mounts, and unstage within the 40 s shutdown
   budget). The lab ran 3 (Qualification, scale); migration plan Task 5.8 checks it after Retirement, and Task 5.10 boots

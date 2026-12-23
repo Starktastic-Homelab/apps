@@ -1,0 +1,24 @@
+# No guard, mount or strategy lines: templates/retained-guard.yaml supplies them.
+defaultPodOptions:
+  securityContext:
+    # Not templates/common.yaml's 1000: proves kubelet applies the pod's fsGroup to a fresh volume.
+    fsGroup: 568
+
+controllers:
+  main:
+    pod:
+      # The master has no storage bridge NIC.
+      nodeSelector:
+        node-role.kubernetes.io/worker: "true"
+    containers:
+      main:
+        image:
+          repository: python
+          digest: sha256:df4a11766eb1fc814c2c6ee97f40f2b1344721187b8ba625cd4339577823c1c3
+        command:
+          - sh
+          - -c
+          - date > /config/write-test && cat /config/write-test && sleep infinity
+        securityContext:
+          runAsUser: 568
+          runAsGroup: 568

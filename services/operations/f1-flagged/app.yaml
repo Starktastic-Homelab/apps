@@ -1,0 +1,5 @@
+# The one-flag guard canary (ADR 0017, Guards; Task 3.9). It is removed again once it has been read.
+name: f1-flagged
+namespace: democratic-csi
+deployPhase: services
+retained: f1-flagged

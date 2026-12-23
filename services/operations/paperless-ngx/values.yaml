@@ -81,10 +81,7 @@ controllers:
           effect: NoExecute
       securityContext: {}
     initContainers:
-      retained-data:
-        image:
-          repository: python
-          digest: sha256:df4a11766eb1fc814c2c6ee97f40f2b1344721187b8ba625cd4339577823c1c3
+      0-retained-guard:
         command:
           - python3
           - -I
@@ -92,14 +89,6 @@ controllers:
           - /retained-startup/guard.py
           - paperless
           - /retained
-        securityContext:
-          runAsUser: 1000
-          runAsGroup: 1000
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-              - ALL
 service:
   main:
     controller: main
@@ -107,17 +96,13 @@ service:
       http:
         port: 8000
 persistence:
-  data:
-    existingClaim: paperless-data-iscsi
-    globalMounts: []
+  retained:
     advancedMounts:
       main:
         main:
           - path: /usr/src/paperless/data
-        retained-data:
-          - path: /retained
-            readOnly: true
   config:
+    enabled: true
     globalMounts: []
     advancedMounts:
       main:
@@ -132,12 +117,3 @@ persistence:
             subPath: media
           - path: /usr/src/paperless/consume
             subPath: consume
-  retained-startup:
-    type: configMap
-    name: retained-startup-guard
-    defaultMode: 292
-    advancedMounts:
-      main:
-        retained-data:
-          - path: /retained-startup
-            readOnly: true

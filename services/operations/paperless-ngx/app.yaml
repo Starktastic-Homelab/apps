@@ -1,6 +1,7 @@
 name: paperless-ngx
 namespace: operations
 deployPhase: services
+retained: paperless-data
 manifests: true
 ingress:
   enabled: true

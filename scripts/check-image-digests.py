@@ -9,6 +9,9 @@ Renovate rewrites both halves together.
 
   check-image-digests.py --base <git-ref>   offline, CI: fail when a pin's tag differs
                                             from <git-ref> but its digest does not
+                                            (`latest` -> a version is allowed: it names
+                                            the build already pinned; confirm the match
+                                            with --registry)
   check-image-digests.py --registry         by hand: resolve every pinned tag (docker
                                             buildx) and list digests that differ from it
 
@@ -25,6 +28,7 @@ import yaml
 
 ROOTS = ('infrastructure', 'services')
 REF = re.compile(r'^(?P<name>[\w.\-/:]+?):(?P<tag>[\w.\-]+)@(?P<digest>sha256:[0-9a-f]{64})$')
+VERSION = re.compile(r'^v?\d+(\.\d+)+')
 
 
 def walk(node, path=''):
@@ -67,11 +71,12 @@ def pins(text):
 
 
 def stale(base, head):
-    """Locations whose tag changed while the digest stayed the same."""
+    """Locations whose tag changed while the digest stayed the same, except `latest` -> a version."""
     return [
         (where, base[where][1], tag)
         for where, (image, tag, digest) in head.items()
         if where in base and base[where][0] == image and base[where][1] != tag and base[where][2] == digest
+        and not (base[where][1] == 'latest' and VERSION.match(tag))
     ]
 
 
@@ -141,6 +146,10 @@ def self_check():
     head['#0.a'] = ('x/y', '2', d['c'])  # tag and digest moved together: fine
     head['#0.b'] = ('quay.io/p/am', 'v2', d['b'])  # the #1573 shape
     assert stale(base, head) == [('#0.b', 'v1', 'v2')], stale(base, head)
+    rolling = {'#0.a': ('x/y', 'latest', d['a'])}
+    assert stale(rolling, {'#0.a': ('x/y', '3.6.2', d['a'])}) == []  # names the pinned build
+    assert stale(rolling, {'#0.a': ('x/y', 'edge', d['a'])})  # rolling to rolling
+    assert stale({'#0.a': ('x/y', '3.6.2', d['a'])}, rolling)  # version back to rolling
 
 
 if __name__ == '__main__':

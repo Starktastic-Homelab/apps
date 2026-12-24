@@ -4,7 +4,7 @@ controllers:
       main:
         image:
           repository: stirlingtools/stirling-pdf
-          tag: latest@sha256:0f41c2a866925e049394adcc1cd00347501038ee30cacddf4b3a74fb0aae9660
+          tag: 3.6.2@sha256:0f41c2a866925e049394adcc1cd00347501038ee30cacddf4b3a74fb0aae9660
         resources:
           requests:
             memory: 768Mi

@@ -33,6 +33,29 @@ entries:
       name: home-assistant-users
     state: created
 
+  # homelab-browser: the headless browser on homelab-ws (Playwright MCP as OS user pw-browser). View-only on purpose:
+  # grafana (Viewer: not in Grafana Admins/Editors), argo-cd (role:readonly, bound in oidc/argo-cd.yaml); open apps
+  # such as excalidash need nothing. Never add it to authentik Admins or to the internal-gate binding.
+  # state: created, so the password Ben sets in the UI is never touched; no password in git. No MFA device: the
+  # default flow's MFA stage skips users without one.
+  - model: authentik_core.group
+    id: homelab-browser-group
+    identifiers:
+      name: homelab-browser
+    state: present
+
+  - model: authentik_core.user
+    identifiers:
+      username: homelab-browser
+    state: created
+    attrs:
+      name: homelab-ws headless browser
+      type: internal
+      path: users/automation
+      is_active: true
+      groups:
+        - !KeyOf homelab-browser-group
+
   - model: authentik_policies.policybinding
     identifiers:
       target: !Find [authentik_core.application, [slug, autobrr]]
@@ -78,6 +101,16 @@ entries:
       target: !Find [authentik_core.application, [slug, grafana]]
       group: !Find [authentik_core.group, [name, "authentik Admins"]]
       order: 0
+    state: present
+    attrs:
+      enabled: true
+      negate: false
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !Find [authentik_core.application, [slug, grafana]]
+      group: !KeyOf homelab-browser-group
+      order: 1
     state: present
     attrs:
       enabled: true

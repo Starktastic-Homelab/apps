@@ -13,7 +13,8 @@ ingress:
   domainType: "internal"
   port: 80
   serviceName: "kube-prometheus-stack-grafana"
-  auth: true
-  authAdmin: true
+  # Not behind internal-gate since 2026-12-24 (ADR 0014 amendment): Grafana's own Authentik OIDC decides, so
+  # homelab-browser can sign in without passing the admin gate. Its login form and basic auth are off (values.yaml).
+  auth: false
   rateLimit: false
   probe: true

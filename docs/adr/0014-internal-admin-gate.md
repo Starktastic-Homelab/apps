@@ -136,3 +136,21 @@ Add a second, Git-deployed Authentik proxy outpost that admits only `authentik A
 - **Configuration-error mail (checked 2026-11-11).** An email transport exists, but every default notification rule
   has no destination group and doesn't notify the event user, so nobody gets mail and a bad-port Host can't flood
   anyone. No configuration-error event had been recorded.
+
+## Amendment (2026-12-24): Grafana leaves the gate
+
+The headless browser on homelab-ws signs in as the Authentik user `homelab-browser`, which is not an Admin. Adding it
+to the gate's binding would let a leaked password open every gated host, several with no login of their own, so
+Grafana leaves the gate instead and relies on its own Authentik OIDC sign-in (Ben, 2026-12-24):
+
+- `kube-prometheus-stack` ingress: `auth: false` (no `authAdmin`); the host stays on `websec-int`.
+- Grafana: `auth.disable_login_form: true`; anonymous stays off. API basic auth stays on, because the dashboard and
+  datasource sidecars reload through `/api/admin/provisioning/*` with the admin user, so the admin password is
+  reachable over the API from the home network and WireGuard, behind Grafana's brute-force protection only.
+- Bindings on the `grafana` application: `authentik Admins` and `homelab-browser` (Viewer, as it is in neither Grafana
+  group).
+- The `internal-gate` binding is unchanged: still exactly one, `authentik Admins`. Every other gated host is unchanged.
+- Without the gate, `/metrics` (Prometheus text, no login) and `/api/health` (version) answer anyone on the home
+  network and WireGuard. Accepted: counters and the version only, no dashboards or data.
+- The blackbox Probe moves from `http_auth` to `http_2xx` (follows Grafana's redirect to the Authentik sign-in page).
+- The PR carries the `admin-gate-removal-approved` label for `check-admin-gate.py`.

@@ -1,0 +1,25 @@
+# Client certificate for the CrowdSec bouncer plugin (ADR 0027).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: crowdsec-bouncer
+  namespace: traefik-system
+spec:
+  secretName: crowdsec-bouncer-tls
+  # Never "traefik": LAPI refuses a certificate client whose name exists as an API key client.
+  commonName: traefik-bouncer
+  subject:
+    organizationalUnits:
+      - bouncer-ou
+  usages:
+    - digital signature
+    - client auth
+  # Each renewal restarts Traefik (Reloader), so renew rarely.
+  duration: 8760h # 1 year
+  renewBefore: 720h # 30 days
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: crowdsec-ca
+    kind: ClusterIssuer

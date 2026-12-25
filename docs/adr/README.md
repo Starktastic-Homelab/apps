@@ -40,3 +40,4 @@ that supersedes the old one (don't rewrite history).
 | 0024 | [Authentik OIDC apps as blueprints](0024-authentik-oidc-apps-as-blueprints.md) | Proposed |
 | 0025 | [A write-only meal relay behind a Cloudflare Tunnel](0025-meal-relay-cloudflare-tunnel.md) | Accepted |
 | 0026 | [A nightly descheduler rebalances the two workers](0026-descheduler-rebalances-workers.md) | Proposed |
+| 0027 | [The Traefik bouncer logs in to CrowdSec with a client certificate](0027-crowdsec-bouncer-mtls.md) | Accepted |

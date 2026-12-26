@@ -140,8 +140,9 @@ risk on 2026-11-25; no cron or timer is paused.
 ## Boot and start order
 
 1. Expected (F2): VM 100 first (`startall` about 5 min after T0); the storage VM 181 s later; the unordered guests 31 s
-   after that. Each worker's `qmstart` ends `WARNINGS: <n>`, one "iothread is only valid with virtio disk or
-   virtio-scsi-single controller" per wwn slot: cosmetic, expected.
+   after that. In F2 each worker's `qmstart` ended `WARNINGS: <n>`, one "iothread is only valid with virtio disk or
+   virtio-scsi-single controller" per wwn slot. The slots went with the Proxmox CSI retirement: Task 5.10
+   (2026-12-06) saw no such warning.
 2. `[P]` the task log and the journal (`f2rows.py post`, saved as `post1.txt`). From
    `pvesh get /nodes/pve/tasks --limit 300 --output-format json`, sorted by starttime: each guest's newest `qmshutdown`
    before the boot and first `qmstart` after it.
@@ -149,7 +150,8 @@ risk on 2026-11-25; no cron or timer is paused.
      starts. Start order as in step 1.
    - Each `qmshutdown`: status `OK`, duration under 150 s, and `pvesh get /nodes/pve/tasks/<upid>/log` has no match
      for `terminat|still running|sigterm|sigkill|timeout|failed`. F2: 38/38/38/3/2/3 s, no marker.
-   - `journalctl -b -u pve-guests --no-pager | grep -ci "not online"`. Expected: `0`.
+   - `journalctl -b -u pve-guests --no-pager | grep -ci "not online"`. Expected: `0`. On a boot that tests a late
+     NFS on purpose the count is 1 or more, for the storage VM (step 5).
    - `journalctl -b -1 -u pve-guests --no-pager -o short-iso | grep -iE "stop|shutdown|not online" | tail -12`.
    - **F2 FAIL** (Ben, 2026-11-25): a forced stop of any guest.
 3. `[P]` `systemctl --failed` empty, `systemctl status usbbk-import` finished, `zpool status -x` healthy, pstore
@@ -157,14 +159,17 @@ risk on 2026-11-25; no cron or timer is paused.
    removed and panic-reboot is on, so pstore alone may miss a shutdown oops.
 4. The hourly health run after `usbbk-import` is green. F2: the scheduled 17:00 run was green, so no start was needed.
    If none is due within the hour, one `systemctl start homelab-backup@health.service`. **Ben OK.**
-5. **A guest refused as `not online` (late NFS)** `(not rehearsed)`. No retry exists (D9). Either case fails the
-   "no manual step" criterion of Gate F2: record it, stop and bring it to Ben.
-   - The storage VM and the workers stay stopped. Recovery, **Ben OK**: `[P]` `qm start <D1:storage_vmid>` once
-     `pvesm status --storage k3s-block` is active, then `qm start` each stopped worker (memory
-     `proxmox-worker-autostart-nfs-race`).
-   - The storage VM stays stopped and the workers run: they start with no 30 s gap and their NodeStage calls find no
-     target. Recovery, **Ben OK**: `qm start <D1:storage_vmid>` once `k3s-block` is active. Wait out the D10 30 min
-     NodeStage bound before deleting any pod.
+5. **A guest refused as `not online` (late NFS)** `(not rehearsed)`. pve retries the start itself:
+   `homelab-guest-autostart.service` waits up to 30 min for `k3s-block` and then starts each onboot guest that is
+   still stopped (this reverses the no-retry half of D9). `[P]` `journalctl -b -u homelab-guest-autostart --no-pager`.
+   Expected: `autostart: waiting for storage k3s-block, guests <ids>`, then `autostart: started <vmid>`. Record it.
+   - Only the storage VM has disks on `k3s-block`, so only it is refused. The workers run meanwhile: they start with
+     no 30 s gap and their NodeStage calls find no target. Wait out the D10 30 min NodeStage bound before deleting
+     any pod.
+   - The unit gave up (`autostart: gave up after 1800 s, storage k3s-block not active, guests <ids>`) and the storage
+     VM is still stopped: that fails the "no manual step" criterion of Gate F2. Record it, stop and bring it to Ben.
+     Recovery, **Ben OK**: `[P]` `qm start <D1:storage_vmid>` once `pvesm status --storage k3s-block` is active
+     (`storage-vm-rebuild.md` "VM down").
 
 ## After boot
 
@@ -256,7 +261,8 @@ from the hand rows `rows-post2.json` (qmstart warnings, canary journal) and `row
    StorageVMDown, StorageBootCheckFailed, StorageTargetMissing, StorageFencerBlind, MaintenanceLockStale or
    TempoBlocklistPollFailing firing. Expected (F2): no storage alert; pending KubePodCrashLooping and
    CPUThrottlingHigh in `operations` from cold-start restarts.
-8. **Worker NFS race.** A worker still stopped after boot hit `not online`; see "Boot and start order" step 5.
+8. **Late NFS.** A storage VM that was refused as `not online` is started by pve's auto-start unit; see "Boot and
+   start order" step 5. A worker has no disk on the NFS and is not refused.
 9. Lift the merge hold, unless the plan holds it longer (F2: through Task 3.10).
 
 ## Runner credentials after a reboot

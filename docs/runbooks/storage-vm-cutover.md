@@ -243,7 +243,10 @@ step. The gauge can be an hour old: confirm against the real file before acting.
 
 ## NodeStage login retry
 
-D10, lab F1, ADR `:265-268`. Accepted, not mitigated.
+D10, lab F1, ADR Workers "Driver" ("NodeStage's login retry is bounded but long"). Accepted. Bounded by procedure,
+not in the driver: after a storage VM rebuild no node is uncordoned until every target is re-exported and compared,
+and at a cold boot pve's auto-start (`homelab-guest-autostart.service`) bounds the wait for the storage VM. The retry
+itself stays.
 
 - A NodeStage against a target that does not answer retries `iscsiadm -l` 15 times, about 2 min each, so it holds
   the volume's lock for about 30 min.

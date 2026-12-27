@@ -4,7 +4,7 @@ controllers:
       main:
         image:
           repository: ghcr.io/alexta69/metube
-          tag: 2026.12.24@sha256:92d68341e7ecd7cb26264787cd82f3e5e6f8a6618bce76ed58234fdf2094859f
+          tag: 2026.12.25@sha256:9c10a90b1b9cdbae4ed190c1d759f6cc2b7c76d46e536497a4302e4cf80ed031
         env:
           DOWNLOAD_DIR: "/data/downloads/metube"
           TEMP_DIR: "/data/downloads/metube/.tmp"

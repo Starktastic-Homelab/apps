@@ -167,10 +167,10 @@ arrives when the whole cluster is down. The Proxmox host's backup runs report to
 `radarr`, `radarr-ru`, `recyclarr`, `samsung-tvplus`, `seerr`, `seerr-ru`, `seerr-telegram-bot`,
 `shelfmark`, `sonarr`, `sonarr-ru`, `subgen`, `unpackerr`
 
-**Operations (25):** `alertmanager-ntfy`, `alloy`, `bytestash`, `changedetection`, `convertx`, `cyberchef`,
+**Operations (25):** `alertmanager-ntfy`, `alloy`, `bytestash`, `changedetection`, `cyberchef`,
 `excalidash`, `filebrowser`, `homepage`, `homepage-admin`, `karakeep`, `kube-prometheus-stack`, `listmonk`,
 `loki`, `mealie`, `microbin`, `ntfy`, `pairdrop`, `paperless-ngx`, `postgres-enrollment-pilot`,
-`prometheus-blackbox-exporter`, `searxng`, `stirling-pdf`, `tempo`, `vaultwarden`
+`prometheus-blackbox-exporter`, `searxng`, `stirling-pdf`, `tempo`, `transmute`, `vaultwarden`
 
 </details>
 

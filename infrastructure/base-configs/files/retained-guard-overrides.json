@@ -28,11 +28,5 @@
     "app": "bytestash",
     "kind": "data",
     "marker_file": ".homelab-bytestash-data"
-  },
-  {
-    "id": "convertx-config",
-    "app": "convertx",
-    "kind": "data",
-    "marker_file": ".homelab-convertx-data"
   }
 ]

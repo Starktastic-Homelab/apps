@@ -73,4 +73,5 @@ configMapGenerator:
       - home-assistant.yaml=blueprints/oidc/home-assistant.yaml
       - argo-cd.yaml=blueprints/oidc/argo-cd.yaml
       - vaultwarden.yaml=blueprints/oidc/vaultwarden.yaml
+      - transmute.yaml=blueprints/oidc/transmute.yaml
       # new-oidc-app.sh: new apps go above this line

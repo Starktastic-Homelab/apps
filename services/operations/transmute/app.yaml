@@ -1,0 +1,15 @@
+name: transmute
+namespace: operations
+deployPhase: services
+retained: transmute-data
+manifests: true
+
+ingress:
+  enabled: true
+  host: transmute
+  domainType: "public"
+  port: 3313
+  # Forward auth stays in front of the app's own OIDC sign-in: until its first account exists, Transmute lets
+  # anyone who reaches it create the first admin.
+  auth: true
+  rateLimit: true

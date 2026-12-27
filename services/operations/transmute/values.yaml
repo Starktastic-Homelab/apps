@@ -1,0 +1,90 @@
+# Replaces ConvertX. No guard, retained mount default or strategy lines: templates/retained-guard.yaml supplies them.
+controllers:
+  main:
+    containers:
+      main:
+        image:
+          repository: ghcr.io/transmute-app/transmute
+          tag: v2.5.0@sha256:aa28bf8ec758768fb233b3aa23f46feb9517b58240052111c2652f4879fcb6f6
+        env:
+          # Builds the OIDC redirect URI (/api/oidc/callback) and the links the app hands out.
+          APP_URL: "https://transmute.starktastic.net"
+          OIDC_ISSUER_URL: "https://auth.starktastic.net/application/o/transmute/"
+          OIDC_CLIENT_ID: "transmute"
+          OIDC_DISPLAY_NAME: "Authentik"
+          # The first account an OIDC sign-in creates on an empty database becomes the admin; later ones are members.
+          OIDC_AUTO_CREATE_USERS: "true"
+          OIDC_AUTO_LAUNCH: "true"
+          # Intel Quick Sync through the worker's i915 VF; "vaapi" is the fallback if QSV fails.
+          TRANSMUTE_FFMPEG_ACCEL: "qsv"
+          # uid 1000 has no home in the image; LibreOffice and Calibre write their profiles under $HOME.
+          HOME: "/tmp"
+        envFrom:
+          # OIDC_CLIENT_SECRET (scripts/new-oidc-app.sh) and AUTH_SECRET_KEY: without a fixed key every restart
+          # signs everyone out.
+          - secretRef:
+              name: transmute-secret
+        resources:
+          limits:
+            gpu.intel.com/i915: "1"
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+        probes:
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /api/health/live
+                port: 3313
+              timeoutSeconds: 5
+              failureThreshold: 30
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /api/health/ready
+                port: 3313
+              timeoutSeconds: 5
+              failureThreshold: 30
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /api/health/live
+                port: 3313
+              failureThreshold: 30
+              periodSeconds: 5
+
+    replicas: 1
+    pod:
+      automountServiceAccountToken: false
+      # GPU workers only; the master has no storage bridge NIC either.
+      nodeSelector:
+        node-role.kubernetes.io/worker: "true"
+      securityContext:
+        # Repeated from common.yaml (a pod securityContext replaces the default one): the fresh volume's root
+        # is root-owned, and fsGroup makes it writable for uid 1000.
+        fsGroup: 1000
+        # The GPU plugin passes /dev/dri/by-path/*-render with the host's render gid 992 (ansible#309); oneVPL
+        # may open it, so a non-root pod needs the group.
+        supplementalGroups:
+          - 992
+
+service:
+  main:
+    controller: main
+    ports:
+      http:
+        port: 3313
+
+persistence:
+  retained:
+    advancedMounts:
+      main:
+        main:
+          - path: /app/data

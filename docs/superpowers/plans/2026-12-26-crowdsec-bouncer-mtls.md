@@ -209,9 +209,9 @@ Message: `feat(crowdsec): the Traefik bouncer logs in with its certificate`
 - [ ] **Step 4: LIVE, after the merge.** Wait for `infra-configs`, then restart Traefik (`kubectl rollout restart ds/traefik -n traefik-system`): the plugin's update loop belongs to the first instance it loaded, so a running pod can keep using the old login.
 
 ```sh
-curl -s -o /dev/null -w '%{http_code}\n' https://auth.starktastic.net     # not 403, 404 or 5xx
-kubectl exec -n crowdsec deploy/crowdsec-lapi -- cscli bouncers list       # traefik-bouncer@<pod ip>, auth type tls, last pull under 1 min
-kubectl logs -n traefik-system ds/traefik --since=10m | grep -iE 'handleStreamTicker|getTLSConfig|validateParams'   # empty
+curl -s -o /dev/null -w '%{http_code}\n' https://audiobooks.benplus.app   # 200 or 302; a host behind the bouncer (auth.starktastic.net is not)
+kubectl exec -n crowdsec deploy/crowdsec-lapi -- cscli bouncers list       # one traefik-bouncer@<pod ip> per Traefik pod, auth type tls, last pull under 1 min
+kubectl logs -n traefik-system -l app.kubernetes.io/name=traefik --tail=-1 --since=10m | grep -iE 'handleStreamTicker|getTLSConfig|validateParams'   # empty
 ```
 
 **If public hosts fail:** revert PR 2. The key and its mount are still there.
@@ -227,16 +227,18 @@ Start this after PR 2 has run for a week.
 - Modify: `infrastructure/controllers/traefik/values.yaml` (volume `crowdsec-bouncer-key`), `infrastructure/system/crowdsec/values.yaml` (env `BOUNCER_KEY_traefik` and its comment)
 
 - [ ] **Step 1: LIVE, ask Ben for a time.** This causes brief 403s on public hosts.
-- [ ] **Step 2: LIVE, reissue everything, as a rebuild does**
+- [ ] **Step 2: LIVE, new CA and new certificates**
 
 ```sh
 kubectl delete secret -n cert-manager crowdsec-ca
 kubectl wait -n cert-manager secret/crowdsec-ca --for=create --timeout=2m   # the Certificate can still show its old Ready
-kubectl delete secret -n crowdsec crowdsec-lapi-tls crowdsec-agent-tls crowdsec-bouncer-tls
-kubectl delete secret -n traefik-system crowdsec-bouncer-tls
+kubectl annotate secret -n crowdsec crowdsec-lapi-tls crowdsec-agent-tls crowdsec-bouncer-tls cert-manager.io/issuer-name=reissue --overwrite
+kubectl annotate secret -n traefik-system crowdsec-bouncer-tls cert-manager.io/issuer-name=reissue --overwrite
 ```
 
-Expected with no further action: new Secrets, Reloader restarts LAPI, agents and Traefik, and the checks of Task 1 step 8 and Task 2 step 4 pass within 10 minutes. If a workload didn't restart, record it, restart it by hand, and stop here: don't remove the key.
+The wrong issuer name makes cert-manager reissue in place, as a renewal does. Don't delete these four Secrets: Reloader ignores a deleted and recreated Secret (`reloadOnCreate` and `reloadOnDelete` are off), so Traefik would keep the old CA and return 403 until someone restarts it. A real rebuild is not affected, because pods start after the Secrets exist.
+
+Expected with no further action: new certificates, Reloader restarts LAPI, agents and Traefik, and the checks of Task 1 step 8 and Task 2 step 4 pass within 10 minutes. If a workload didn't restart, record it, restart it by hand, and stop here: don't remove the key.
 
 - [ ] **Step 3: Remove the key** from the three files above. Keep `bouncer-key` in the sealed `crowdsec-secrets`: resealing gains nothing.
 - [ ] **Step 4: Check**
@@ -248,6 +250,6 @@ Expected: no output. Repeat Task 1 steps 5 and 6.
 
 Message: `chore(crowdsec): remove the Traefik bouncer API key`
 
-- [ ] **Step 6: LIVE, after the merge.** The key still works until its rows are deleted. Delete `traefik` and every `traefik@<ip>` row, and the test row `traefik-bouncer@127.0.0.1`, with `cscli bouncers delete <name>` in the LAPI pod. Delete the leftover Secret `crowdsec/crowdsec-root-secret`. Repeat the Task 2 step 4 checks.
+- [ ] **Step 6: LIVE, after the merge.** The key still works until its rows are deleted. In the LAPI pod run `cscli bouncers delete traefik` (it also deletes the `traefik@<ip>` rows), then separately `cscli bouncers delete traefik-bouncer@127.0.0.1` (the test row). Delete the leftover Secret `crowdsec/crowdsec-root-secret`. Repeat the Task 2 step 4 checks.
 
 - [ ] **Step 7: At the next real rebuild**, check the same three commands of Task 2 step 4. Only this proves the full start order.

@@ -45,6 +45,8 @@ Constraints found in the pinned versions (chart 0.24.3, CrowdSec 1.8.3, plugin 1
 - Traefik now needs cert-manager for its first start in a new cluster. Later restarts use the stored Secret.
 - As before, public hosts return 403 while LAPI is down, including early in a rebuild.
 - Reloader restarts Traefik when the certificate renews, about once a year (`maxSurge: 1`, so a new pod starts first).
+  If Reloader misses that change, nothing alerts, and public hosts return 403 once the old certificate expires 30 days
+  later. Any Traefik restart in between fixes it.
 - `CertManagerCertNotReady` and `CertManagerCertExpiringSoon` already cover the new certificates.
 - Anything allowed to create a Certificate, in any namespace, can get one from this CA.
 - Changing the CA means reissuing the LAPI, agent and bouncer certificates together.

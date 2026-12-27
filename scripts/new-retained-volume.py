@@ -134,8 +134,6 @@ def write_volume(root, app_dir, volume_class, size, rid):
     print(f'{app_dir}/app.yaml: {"kept" if new_app == app_text else "written"}')
     print(f'{inv.PATH}: written')
     print('capacity is checked by CI')
-    print('Check that values.yaml pins the pod to a worker; the master cannot attach the volume, so a pod there hangs:\n'
-          '  controllers.main.pod.nodeSelector: {node-role.kubernetes.io/worker: "true"}')
     print("Next: commit both files in the app's PR. The storage run creates the volume within minutes of the merge\n"
           'when the maintenance lock is free, otherwise at the next hourly run; the pod waits in ContainerCreating\n'
           'until then.')

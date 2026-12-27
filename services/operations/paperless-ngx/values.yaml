@@ -70,8 +70,6 @@ controllers:
     strategy: Recreate
     pod:
       automountServiceAccountToken: false
-      nodeSelector:
-        node-role.kubernetes.io/worker: "true"
       tolerations:
         - key: node.kubernetes.io/not-ready
           operator: Exists

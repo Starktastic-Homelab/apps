@@ -37,9 +37,12 @@ def run(root, *args):
 
 
 def texts(root):
-    """The two files the command may change: (app.yaml or None, inventory)."""
-    app = root / DIR / 'app.yaml'
-    return app.read_text() if app.exists() else None, (root / g.inv.PATH).read_text()
+    """The two files the command changes: (app.yaml, inventory)."""
+    return (root / DIR / 'app.yaml').read_text(), (root / g.inv.PATH).read_text()
+
+
+def snapshot(root):
+    return {p: p.read_bytes() for p in [*root.rglob('app.yaml'), root / g.inv.PATH]}
 
 
 class Repo(g.Base):
@@ -59,6 +62,15 @@ class Repo(g.Base):
         git(root, 'remote', 'add', 'origin', f'{root}.git')
         git(root, 'push', '-q', 'origin', 'main')
         return root
+
+
+    def refused(self, root, words, *args):
+        """The command refuses with these words on stderr and changes no byte."""
+        before = snapshot(root)
+        rc, _, err = run(root, *args)
+        self.assertEqual(rc, 1, err)
+        self.assertIn(words, err)
+        self.assertEqual(snapshot(root), before)
 
 
 class WriteTest(Repo):
@@ -114,6 +126,75 @@ class WriteTest(Repo):
         entries = json.loads(texts(root)[1])
         self.assertEqual(g.chk.check(entries, root), [])
         self.assertEqual(g.inv.check_bindings(entries, root), [])
+
+
+class RefusalTest(Repo):
+    def test_refusals(self):
+        services_only = 'app-template services only'
+        for case, words, args, kw in (
+            ('no namespace', services_only, [], {'app_text': 'name: myapp\n'}),
+            ('no name', services_only, ['--id', 'x'], {'app_text': 'namespace: media\n'}),
+            ('chart', 'wire the volume by hand', [], {'new': (DIR, {**NEW[1], 'chart': {'name': 'x'}})}),
+            ('live name, other path', 'new apps only', [],
+             {'live': [('infrastructure/system/other', NEW[1])]}),
+            ('other flag', 'already has retained:', [], {'new': (DIR, {**NEW[1], 'retained': 'other'})}),
+            ('number flag', 'already has retained:', ['--id', '123'], {'new': (DIR, {**NEW[1], 'retained': 123})}),
+            ('empty flag', 'already has retained:', [], {'app_text': 'name: myapp\nnamespace: media\nretained:\n'}),
+            ('size', 'bad size', ['--size', '10G'], {}),
+            ('id', 'bad id', ['--id', 'snapshot-x'], {}),
+            ('guard name', 'guard.py refuses', ['--id', 'x-'], {}),
+            ('taken id', 'already in the inventory', ['--id', 'aaa'], {}),
+        ):
+            with self.subTest(case):
+                self.refused(self.repo(**kw), words, DIR, 'retained', *args)
+        with self.subTest('class'):
+            self.refused(self.repo(), 'bad class', DIR, 'retainedd')
+        with self.subTest('outside services/'):
+            rel = 'infrastructure/system/myapp'
+            self.refused(self.repo(new=(rel, NEW[1])), services_only, rel, 'retained')
+        with self.subTest('live path, new name'):
+            root = self.repo(live=[NEW])
+            (root / DIR / 'app.yaml').write_text('name: renamed\nnamespace: media\n')
+            self.refused(root, 'new apps only', DIR, 'retained')
+        with self.subTest('no app.yaml'):
+            root = self.repo()
+            (root / DIR / 'app.yaml').unlink()
+            self.refused(root, services_only, DIR, 'retained')
+        with self.subTest('second run'):
+            root = self.repo()
+            self.assertEqual(run(root, DIR, 'retained')[0], 0)
+            self.refused(root, 'already in the inventory', DIR, 'retained')
+        with self.subTest('removed id'):
+            root = self.repo()
+            gone = json.dumps([*json.loads(FIXTURE), g.entry('gone')], indent=2) + '\n'
+            for text in (gone, FIXTURE):
+                (root / g.inv.PATH).write_text(text)
+                git(root, 'commit', '-q', '-m', 'inventory', g.inv.PATH)
+            git(root, 'push', '-q', 'origin', 'main')
+            self.refused(root, 'revert the removal PR', DIR, 'retained', '--id', 'gone')
+            self.assertEqual(run(root, DIR, 'retained', '--id', 'gon')[0], 0)  # the needle keeps the closing quote
+
+    def test_fetch_fails_closed(self):
+        root = self.repo()
+        git(root, 'remote', 'set-url', 'origin', f'{root}.missing')
+        self.refused(root, 'origin/main', DIR, 'retained')
+
+    def test_stale_ref_is_refreshed(self):
+        root = self.repo()
+        other = Path(f'{root}.other')
+        git(self.dir, 'clone', '-q', f'{root}.git', other)
+        g.dump(other / DIR / 'app.yaml', NEW[1])
+        git(other, 'add', '.')
+        git(other, 'commit', '-q', '-m', 'the app goes live')
+        git(other, 'push', '-q', 'origin', 'main')
+        self.refused(root, 'new apps only', DIR, 'retained')
+
+    def test_shallow_refused(self):
+        root = self.repo()
+        shallow = Path(f'{root}.shallow')
+        git(self.dir, 'clone', '-q', '--depth', '1', f'file://{root}.git', shallow)
+        g.dump(shallow / DIR / 'app.yaml', NEW[1])
+        self.refused(shallow, 'shallow', DIR, 'retained')
 
 
 if __name__ == '__main__':

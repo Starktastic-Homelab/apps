@@ -11,6 +11,8 @@ import argparse
 import importlib.util
 import json
 import os
+import re
+import subprocess
 import sys
 import textwrap
 from pathlib import Path
@@ -35,6 +37,33 @@ def module(name, path):
 
 
 inv = module('check_retained_inventory', HERE / 'check-retained-inventory.py')
+guard_py = module('retained_guard', HERE.parent / 'infrastructure/base-configs/files/retained-startup/guard.py')
+
+
+def git(root, *args, ok=(0,)):
+    """The finished git command; an exit status not in ok refuses."""
+    r = subprocess.run(['git', *args], cwd=root, capture_output=True, text=True)
+    if r.returncode not in ok:
+        raise Refused(f'cannot check origin/main: git {args[0]} failed: {r.stderr.strip()}')
+    return r
+
+
+def check_main(root, app_dir, name, rid):
+    """Refuse a live app and an id that was ever used. CI passes both, so they are checked on a fresh origin/main."""
+    git(root, 'fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+    if git(root, 'rev-parse', '--is-shallow-repository').stdout.strip() != 'false':
+        raise Refused('this clone is shallow, so old ids are not visible: git fetch --unshallow')
+    git(root, 'rev-parse', '-q', '--verify', 'origin/main^{commit}')
+    live = subprocess.run(['git', 'cat-file', '-e', f'origin/main:{app_dir}/app.yaml'], cwd=root,
+                          capture_output=True).returncode == 0
+    names = git(root, 'grep', '--no-color', '--no-line-number', '-h', '-E', '^name:', 'origin/main', '--',
+                ':(glob)**/app.yaml', ok=(0, 1)).stdout.splitlines()
+    if live or name in [yaml.safe_load(line)['name'] for line in names]:
+        raise Refused(f'{name} is already live, or its name is taken, on origin/main. This is for new apps only: a live '
+                      "app's data would not move to the new volume")
+    if git(root, 'log', '--format=%H', f'-S"id": "{rid}"', 'origin/main', '--', inv.PATH).stdout:
+        raise Refused(f'id {rid} was used before on origin/main. A new app takes a new id (--id); to undo a removal, '
+                      'revert the removal PR within 3 days')
 
 
 def add_flag(text, app, rid):
@@ -66,15 +95,27 @@ def write_volume(root, app_dir, volume_class, size, rid):
     if app_dir.name == 'app.yaml':
         app_dir = app_dir.parent
     app_yaml, inventory = root / app_dir / 'app.yaml', root / inv.PATH
-    app = inv.load_yaml(app_yaml)
+    app = inv.load_yaml(app_yaml) if app_dir.parts[:1] == ('services',) and app_yaml.is_file() else {}
+    if not app.get('name') or not app.get('namespace'):
+        raise Refused(f'{app_dir}/app.yaml must be under services/ and set name and namespace: the guard layer covers '
+                      'app-template services only')
+    if 'chart' in app:
+        raise Refused(f'{app_dir}/app.yaml sets chart: wire the volume by hand')
     rid = rid or app['name']
+    if 'retained' in app and app['retained'] != rid:
+        raise Refused(f'{app_dir}/app.yaml already has retained: {app["retained"]!r}, not {rid!r}; an id never changes')
     inventory_text = inventory.read_text()
     entries = json.loads(inventory_text)
+    if rid in [e['id'] for e in entries]:
+        raise Refused(f'id {rid} is already in the inventory')
     entry = {'id': rid, 'namespace': app['namespace'], 'claim': f'{rid}-iscsi', 'size': size, 'class': volume_class,
              'origin': 'new'}
     errors, _ = inv.validate(entries + [entry], 'new')
     if errors:
         raise Refused('\n'.join(errors))
+    if not re.fullmatch(guard_py.NAME, rid):
+        raise Refused(f'guard.py refuses the id {rid!r}; pick another with --id')
+    check_main(root, app_dir, app['name'], rid)
 
     app_text = app_yaml.read_text()
     new_app = add_flag(app_text, app, rid)

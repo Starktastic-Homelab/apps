@@ -93,3 +93,12 @@ Evictions pause until the combined rebuild of the storage VM and the k3s VMs, an
 done (Ben, 2026-12-22). Its checks compare pods and volume attachments before and after a step, and the descheduler
 does not read the maintenance lock. `values.yaml` is a dry-run Deployment again; the thresholds and the exclusion list
 of the update above stay. Until then the workers stay as uneven as the scheduler leaves them.
+
+## Update 2026-12-27: evictions on again
+
+The rebuild left 100 pods on worker-01 and 9 on worker-02. `values.yaml` is the 05:15 CronJob again, with the
+thresholds and exclusions unchanged. The dry run of 17:26 UTC picked 15 pods, the nightly cap, and none of them were
+excluded apps. Evening out takes several nights.
+
+- The rebuild's remaining tests (B-WSTOP, B-R1, B-F18, B-NFS) need the dry run back before they start.
+- Jellyfin and Immich both sit on worker-01 and are excluded, so splitting the GPU load needs a move by hand.

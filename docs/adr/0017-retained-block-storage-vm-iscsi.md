@@ -82,6 +82,8 @@ democratic-csi.
     boot-tested before that manifest PR merges.
   - `apply.yml` checks through the Proxmox API that the clone source exists, so a missing template fails before the
     destroy.
+- **OS updates come only from such a rebuild** (Ben, 2026-12-27): nothing upgrades the running VM. `StorageImageOld` fires
+  when the image is 180 days old. An upgrade in place needs the same drain and reboot, and was never rehearsed.
 - It is tagged `storage`, never `k3s`. It is not in the Proxmox CSI resource pool.
 - **Two thin data disks on `k3s-block`**, each allocated once by hand (`pvesm alloc`). A placeholder VMID owns both, so
   destroying the VM leaves them alone (`destroy_vm` skips unowned disks, qemu-server `QemuServer.pm`).

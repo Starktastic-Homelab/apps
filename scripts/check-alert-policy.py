@@ -537,6 +537,11 @@ for alert, series, at, expected in [
      []),
     ("MaintenanceLockStale",
      [(f'storage_maintenance_lock_created_timestamp_seconds{{{S},operation=""}}', "0x450")], "450m", []),
+    # Image age (eval at 30m = 1800 s): 181 days fires, 179 days stays quiet, no series (not written yet) stays quiet.
+    ("StorageImageOld", [(f"storage_image_built_timestamp_seconds{{{S}}}", f"{1800 - 181 * 86400}x30")], "30m",
+     [(f'{{{S}}}', 181 * 86400)]),
+    ("StorageImageOld", [(f"storage_image_built_timestamp_seconds{{{S}}}", f"{1800 - 179 * 86400}x30")], "30m", []),
+    ("StorageImageOld", [(f"up{{{S}}}", "1x30")], "30m", []),
     # Backup (eval at 600m = 36000 s): a success 9 h ago fires, 7.5 h ago stays quiet; no series (backup disabled)
     # stays quiet for both alerts; a failed run fires, a good one does not.
     ("StorageBackupStale", [(f'storage_backup_last_success_timestamp{{{S},vg="retained",id="grafana"}}', "3600x600")],

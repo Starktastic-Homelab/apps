@@ -22,6 +22,15 @@ k3s-block registration: the data disks live on Proxmox storage id `k3s-block` (N
 `/mnt/apps/k3s-block`, node `pve`). This is the one apps record of it since `shared-storage-settings.json` went
 with the Proxmox CSI retirement (ADR 0017 Migration 4).
 
+## When a rebuild is due
+
+The storage VM gets OS updates only by a rebuild on a new image (Ben, 2026-12-27). Nothing upgrades it while it runs.
+
+- With a planned k3s rebuild: consider it, if the storage image is newer than the one that runs.
+- At the latest when the image is 180 days old: `StorageImageOld` fires. `[S]` `stat -c %w /` shows the build date.
+- Without waiting: a published flaw that a worker or an allowed SSH source can use (the kernel's iSCSI target or
+  network code, OpenSSH, nftables). No alert watches for these.
+
 ## Before you start
 
 - **Ben OK** for each merge and for each block of live steps: the drain, the two dispatches, the uncordon.

@@ -26,8 +26,6 @@ controllers:
     pod:
       securityContext: {}
       automountServiceAccountToken: false
-      nodeSelector:
-        node-role.kubernetes.io/worker: "true"
     initContainers:
       0-retained-guard:
         securityContext:

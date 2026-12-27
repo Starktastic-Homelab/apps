@@ -85,7 +85,7 @@ class WriteTest(Repo):
         self.assertEqual(inventory, FIXTURE.rstrip()[:-1].rstrip() + ',\n' + entry + '\n]\n')
         self.assertEqual(g.inv.validate(json.loads(inventory), 'head')[0], [])
         for words in (f'{DIR}/app.yaml', g.inv.PATH, 'capacity is checked by CI', 'commit both files', 'hourly',
-                      'ContainerCreating', 'node-role.kubernetes.io/worker: "true"'):
+                      'ContainerCreating'):
             self.assertIn(words, out)
 
     def test_options(self):

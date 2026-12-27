@@ -1,8 +1,6 @@
 controllers:
   main:
     pod:
-      nodeSelector:
-        node-role.kubernetes.io/worker: "true"
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 600
     containers:

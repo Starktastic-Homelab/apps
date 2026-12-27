@@ -5,8 +5,6 @@ controllers:
     pod:
       # Keep the source numeric ownership; no kubelet fsGroup rewrite is needed.
       securityContext: {}
-      nodeSelector:
-        node-role.kubernetes.io/worker: "true"
     containers:
       main:
         image:

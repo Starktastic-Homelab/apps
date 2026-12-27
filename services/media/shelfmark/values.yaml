@@ -37,8 +37,6 @@ controllers:
     pod:
       securityContext: {}
       automountServiceAccountToken: false
-      nodeSelector:
-        node-role.kubernetes.io/worker: "true"
 service:
   main:
     controller: main

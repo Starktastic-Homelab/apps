@@ -39,8 +39,6 @@ controllers:
     strategy: Recreate
     pod:
       automountServiceAccountToken: false
-      nodeSelector:
-        node-role.kubernetes.io/worker: "true"
       securityContext:
         supplementalGroups:
           - 1000

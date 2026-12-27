@@ -190,6 +190,13 @@ class LayerRender(Base):
         self.assertEqual((sec['allowPrivilegeEscalation'], sec['readOnlyRootFilesystem']), (False, True))
         self.assertEqual((sec['capabilities'], sec['seccompProfile']), ({'drop': ['ALL']}, {'type': 'RuntimeDefault'}))
 
+    def test_flag_pins_the_pod_to_a_worker(self):
+        # The app's own pod settings stay beside the pin.
+        own = {'controllers': {'main': {'pod': {'terminationGracePeriodSeconds': 600}}}}
+        pod = deployment(self.render([flagged(values=own)], 'f1'))['spec']['template']['spec']
+        self.assertEqual(pod['nodeSelector'], {'node-role.kubernetes.io/worker': 'true'})
+        self.assertEqual(pod['terminationGracePeriodSeconds'], 600)
+
     def test_guard_runs_before_app_init_containers(self):
         values = {'controllers': {'main': {'initContainers': {'aaa-init': {'image': IMAGE}}}},
                   'persistence': {'retained': {'advancedMounts': {'main': {'aaa-init': [{'path': '/seed'}]}}}}}

@@ -7,6 +7,11 @@ controllers:
   main:
     # The claim is ReadWriteOncePod: a rolling update would wait forever for the old pod's claim.
     strategy: Recreate
+    pod:
+      # Only workers run the storage driver and reach the storage bridge; the master is untainted, so a pod could
+      # land there and hang in ContainerCreating.
+      nodeSelector:
+        node-role.kubernetes.io/worker: "true"
     initContainers:
       # The 0- prefix sorts first, so the guard runs before any app init container that mounts the claim.
       0-retained-guard:

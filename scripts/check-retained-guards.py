@@ -289,7 +289,9 @@ def flag_errors(app, by_id):
                       'services only; a baseApp variant sets its own)')
     e = by_id.get(rid)
     if e is None:
-        return errors + [f'{name}: retained: {rid} is not in the inventory']
+        return errors + [f'{name}: retained: {rid} is not in the inventory; for a new app run python3 '
+                         f'scripts/new-retained-volume.py {app["params"]["path"]["path"]} <retained|regenerable>'
+                         + ('' if rid == name else f' --id {rid}')]
     refused = flag_refused(e)
     if refused:
         errors.append(f'{name}: retained: {refused}')

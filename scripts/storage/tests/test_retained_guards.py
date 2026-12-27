@@ -301,6 +301,13 @@ class Coverage(Base):
             with self.subTest(case=word):
                 self.errs_with(self.check(entries, apps), word)
 
+    def test_missing_entry_names_the_command(self):
+        command = 'python3 scripts/new-retained-volume.py services/media/f1 <retained|regenerable>'
+        errors = self.check([], [flagged(rid='f1')])
+        self.assertTrue(any(e.endswith(command) for e in errors), errors)
+        # an id that is not the app's name needs --id, or the command refuses the flag it finds
+        self.errs_with(self.check([], [flagged()]), command + ' --id f1-flagged')
+
     def test_variant_of_flagged_base_gets_no_layer(self):
         base_rel, base = flagged()
         variant = {'name': 'f1-ru', 'namespace': 'media', 'baseApp': base_rel}

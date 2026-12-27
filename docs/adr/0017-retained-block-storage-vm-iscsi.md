@@ -70,8 +70,9 @@ democratic-csi.
   - `validate-and-plan.yml` and `drift.yml` gain a matrix entry for `storage/`.
   - `maintenance_apply.py` gains a `--chdir` argument, used in normal mode only, under the same maintenance lock and
     with no `infrastructure-changed` dispatch.
-- **A deliberate rebuild is its own PR pair.** One PR lifts `prevent_destroy` and bumps `generation`; a second
-  restores the guard. It never shares a PR with the k3s root. It may run on the night of a k3s rebuild, after the new
+- **A deliberate rebuild is its own PR.** It bumps `generation`; the PR's plan job lifts `prevent_destroy` for that one
+  plan, and `main` keeps it (Ben, 2026-12-27; before that a lift and restore PR pair). At apply time a guard refuses to
+  delete the VM unless the cluster is drained. It never shares a PR with the k3s root. It may run on the night of a k3s rebuild, after the new
   cluster is healthy.
   - The template pin comes from the storage entry of `packer-manifest.json`, selected by `builds[].name`.
   - Packer pushes are held while that PR is open, because every build replaces the template at its fixed VMID

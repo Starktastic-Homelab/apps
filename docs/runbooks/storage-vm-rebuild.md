@@ -1,8 +1,8 @@
 # Storage VM rebuild
 
 A deliberate rebuild of the storage VM from its packer template (ADR 0017, Storage VM "A deliberate rebuild is its
-own PR pair" and Disposable). The data disks are owned by a placeholder VMID, so they survive. The rebuild is a
-terraform PR pair on the storage root alone. It may follow a k3s rebuild on the same night, once the new cluster is
+own PR" and Disposable). The data disks are owned by a placeholder VMID, so they survive. The rebuild is one
+terraform PR on the storage root alone (until 2026-12-27 a lift and restore pair). It may follow a k3s rebuild on the same night, once the new cluster is
 healthy, or run on its own on the template that terraform `main`'s manifest names. Gate F1 (migration plan Task 3.7)
 ran the first form of this runbook on 2026-11-25 (terraform#252 and #253, F1 PASS) with one writer scaled to 0. This
 form drains the nodes instead; its drain, its read before the export and its export gate are `(not rehearsed)` by
@@ -35,13 +35,13 @@ with the Proxmox CSI retirement (ADR 0017 Migration 4).
 - `[S]` `storage-fencer status`: `"fenced": {}`. Any fenced worker is a stop. Record `holds`: the same holds must be
   there after the rebuild.
 - No packer `build.yml` run queued or in progress, and no packer push while the rebuild PR is open: every build
-  replaces the template at its fixed VMID (ADR, "A deliberate rebuild is its own PR pair").
-- The template. Without a build, the pair runs on the template that `packer-manifest.json` on terraform `main`
+  replaces the template at its fixed VMID (ADR, "A deliberate rebuild is its own PR").
+- The template. Without a build, the rebuild runs on the template that `packer-manifest.json` on terraform `main`
   names (its `storage` entry): `[P]` `qm config 902 | grep -E "^(name|template):"` shows that name and `template: 1`.
   On a night that starts with a fresh build, a scratch clone of the new template is boot-tested before the build's
   manifest PR merges, and the rebuild PR is planned and labelled only after that manifest PR merged, so its plan and
   its clone check name the new template.
-- Nothing else merges in terraform between the rebuild PR and its restore PR.
+- Nothing else merges in terraform between the rebuild PR and the end of the watch after the uncordon.
 - Not during a cutover: the freeze rule holds from a cutover's inventory PR to its reconciliation PR.
 - No volume is staged when the rebuild PR merges ("Writer drain").
 
@@ -84,20 +84,17 @@ with a deny syncWindow on the `default` AppProject as in `storage-vm-cutover.md`
 OK** for each. Wait until the step 4 read shows no line for its PV and the app is `Synced Healthy` with no pod; for
 every writer, until the step 4 gate holds.
 
-## Rebuild PR pair
+## Rebuild PR
 
-Two terraform PRs on the storage root, never in one PR with the k3s root. Until the second merges,
-`prevent_destroy` is off and only the delete guard stands: the apply refuses to delete the storage VM unless its data
-disks stay, every node is cordoned and `Ready`, and no node-manual VolumeAttachment exists (terraform
-`docs/storage-safe-maintenance.md`, "Storage VM delete guard"). It does not count iSCSI sessions; the "Writer drain" gate
-does. A rebuild is not done while `prevent_destroy` is off.
+One terraform PR on the storage root, never in one PR with the k3s root. It changes `generation`, and the PR's plan job
+lifts `prevent_destroy` for that one plan `(not rehearsed: no lifted plan was applied yet)`. `prevent_destroy = true`
+stays on `main` and is never edited by hand (terraform `docs/storage-safe-maintenance.md`, "Storage VM rebuild: the lift
+at plan time"). At apply time the delete guard refuses to delete the storage VM unless its data disks stay, every node is
+cordoned and `Ready`, and no node-manual VolumeAttachment exists (same file, "Storage VM delete guard"). It does not
+count iSCSI sessions; the "Writer drain" gate does.
 
-1. **The rebuild PR** (terraform, `feat/storage-vm-rebuild`), open and green before the drain:
-   - `storage/main.tf`: `prevent_destroy = false`;
-   - `storage/terraform.tfvars`: bump `generation` by one;
-   - `scripts/tests/test-storage-root.py`: `test_production_tfvars` expects the new generation;
-     `test_generation_change_refused` and `test_destroy_keeps_unreferenced_disks` expect the replace and the destroy
-     plan while the guard is lifted. The restore PR turns both back.
+1. **The rebuild PR** (terraform, `feat/storage-vm-rebuild`), open and green before the drain: in
+   `storage/terraform.tfvars`, bump `generation` by one. No other line changes.
 
    The title, body and commit messages name no skip pattern. The body leaves the template's boxes unticked: a ticked
    destroy box selects destroy mode.
@@ -113,7 +110,9 @@ does. A rebuild is not done while `prevent_destroy` is off.
    again, on both. Then wait for the plan comment that names the new head. Expected:
    - every check green, `Offline cluster rebuild policy` too; `Apply gate` waits for the label;
    - k3s plan `No changes.`; storage plan `Plan: 1 to add, 1 to change, 1 to destroy.`,
-     then the line `NOTICE: this plan deletes the storage VM`. `REFUSED:` there is a stop: a data disk would change;
+     with the lines `LIFTED: generation <old> -> <new>` before it and `NOTICE: this plan deletes the storage VM`
+     after it. `REFUSED:` there is a stop. It has two meanings, and its text says which: a data disk would change, or
+     the plan would destroy the VM in a PR that does not change `generation`;
    - the disk blocks before and after are identical: `virtio1` and `virtio2` keep their volids,
      `delete_unreferenced_disks_on_destroy = false`, `purge_on_destroy = false`.
 
@@ -147,7 +146,6 @@ does. A rebuild is not done while `prevent_destroy` is off.
    `Trigger Ansible after successful lock release` is skipped. A red run with `Refusing apply: storage guard: <reason>`
    changed nothing: "Undo". Lock `FREE` after. `StorageVMDown` cannot fire here:
    Prometheus is drained. **Limit 1 starts when the apply ends.**
-7. The restore PR is "After the rebuild" step 6.
 
 ## After the rebuild
 
@@ -171,7 +169,7 @@ There is no way back to the old root once the apply has destroyed it. Every step
      `[S]` the `lvs` and `vgs` rows of the baseline: LV and VG UUIDs and tags equal to `before.txt`, the same holds,
      no `fenced:` tag. A difference is a hard stop: nothing has written yet. Bring it to Ben. The hourly
      `storage.yml` runs are not held meanwhile; no node is uncordoned. No agent after 10 min is a stop too: read the
-     console; the way forward is a new image and a generation-bump PR (the guard is still lifted), or
+     console; the way forward is a new image and a PR that changes `generation` again, or
      `storage-vm-restore.md`.
    - A run did start: this read is void, and the export gate (step 4) reads that run. The role's own dry run refuses
      a missing VG or a missing ledgered LV before it takes the lock.
@@ -226,12 +224,9 @@ There is no way back to the old root once the apply has destroyed it. Every step
    Limit 2 starts at the first uncordon. Read each minute: the pods that are pending, the VolumeAttachment count,
    `[S]` `targetcli sessions`, the Argo apps. Pass: no pod with a retained claim is pending and the counts equal the
    "Writer drain" step 1 baseline. A cleanly unstaged volume mounts with no MMP wait and no error flag.
-6. **The restore PR** (terraform, `fix/storage-vm-prevent-destroy`), cut from `main` after the rebuild merge and
-   opened after the watch of step 5: its plan run would take the one runner from the reconfigure. It sets
-   `prevent_destroy = true` and turns the two tests back; the new generation and its test stay.
-   Expected: every check green; both plans `No changes.`; the label inside the merge OK; lock `FREE` before the
-   merge. Merge. **Ben OK.** The apply is a no-op. The rebuild is done only when `[W]`
-   `git -C terraform show origin/main:storage/main.tf | grep prevent_destroy` prints `prevent_destroy = true`.
+6. **The end.** The rebuild is done when the watch of step 5 has passed and `[W]`
+   `git -C terraform fetch -q origin && git -C terraform show origin/main:storage/main.tf | grep prevent_destroy` prints
+   `prevent_destroy = true` (a read; no second PR).
 7. No `known_hosts` refresh: ansible runs with `StrictHostKeyChecking=no` (ansible `group_vars/all/vars.yml`).
 
 ## VM down
@@ -269,18 +264,20 @@ There is no way back to the old root once the apply has destroyed it. Every step
 
 - Before the rebuild PR merges: close it. If the nodes are drained, uncordon them (**Ben OK**).
 - After the apply: there is no undo and no way back to the old root. The VM is new, and a build may have replaced
-  the old template; the data disks are the same. Go forward through "After the rebuild"; the restore PR is its
-  last step.
+  the old template; the data disks are the same. Go forward through "After the rebuild".
 - The clone check refuses (a missing clone source, or a build changed the template's name): it fails before the
   destroy, `check_clone_source` exits 1, no plan file is applied and the lock is released. Stop and read the lock.
   The nodes stay cordoned. Uncordon only with **Ben OK**, and only if a fresh read of the `before.txt` rows equals
   `before.txt` and the VM is still the old root (its `virtio0` as in `before.txt`); else no uncordon.
-  `main` is now ahead of the real state. The fix is a new terraform PR whose plan shows the replace again; it must
-  change a file outside `*.md` and `docs/`, or its apply is skipped.
+  `main` is now ahead of the real state. The fix is a new terraform PR that changes `generation` again; a PR that
+  changes only other files is `REFUSED`. If a build changed the template's name, that is not enough: the plan still
+  takes the old name from `main`'s manifest. Bring that case to Ben (terraform `docs/storage-safe-maintenance.md`,
+  "Merged, but not rebuilt").
 - The delete guard refuses (`Refusing apply: storage guard: <reason>`): nothing has changed, the storage VM is untouched
   and the lock is released. Read the lock, then act on the reason:
   - a node is not cordoned, or a volume is attached: finish "Writer drain" up to its gate and take a fresh `before.txt`;
-  - a data disk changes: the plan is wrong. The fix is a new terraform PR, no re-run;
+  - a data disk changes: the plan is wrong. The fix is a new terraform PR that corrects it and changes `generation`
+    again, no re-run;
   - the cluster does not answer, a node is not `Ready`, or volumes hang on the workers behind a dead storage VM: shut the
     three k3s VMs down on pve, `[P]` `qm shutdown <vmid>`, and `qm stop <vmid>` for one that hangs. **Ben OK.**
     `(not rehearsed)` The PR must be planned and green before that, and nothing is pushed after it: with the VMs off the
@@ -293,7 +290,9 @@ There is no way back to the old root once the apply has destroyed it. Every step
   uses the same saved plan. `(not rehearsed)`
 - The apply fails after it took the lock (any other error): the lock stays held in `applying` on purpose. Read the apply log first.
   Release the lock only with **Ben OK**. `repository_dispatch` skips the storage root, so the fix is a new terraform
-  PR; keep `prevent_destroy = false` in it if the VM is tainted or half-created.
+  PR that changes `generation` again: that lifts `prevent_destroy` for a tainted or half-created VM too. It helps only
+  if the VM is in Terraform's state. If VM 101 exists on Proxmox but not in the state, stop and bring it to Ben.
+- A new PR has settled the rebuild: never re-run the old failed job. Delete its `pr-<n>/` prefix in S3 (**Ben OK**).
 - The delete failed and left the old VM stopped: `[P]` `qm start <D1:storage_vmid>`. **Ben OK.** Then follow "VM down".
   The nodes stay cordoned: the uncordon rule of the clone-check row holds here too.
 - The host reset during the rebuild: the storage VM has `onboot 1` and, before "After the rebuild" step 2, no

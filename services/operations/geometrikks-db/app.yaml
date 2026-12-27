@@ -1,0 +1,7 @@
+# GeoMetrikks' own TimescaleDB. Its own app because the one-flag guard wires controllers.main only, and the
+# ReadWriteOncePod claim needs the guard in the database's pod.
+name: geometrikks-db
+namespace: monitoring
+deployPhase: services
+retained: geometrikks-db
+manifests: true

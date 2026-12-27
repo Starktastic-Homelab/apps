@@ -79,8 +79,8 @@ democratic-csi.
   - Packer pushes are held while that PR is open, because every build replaces the template at its fixed VMID
     (`packer build -force`). The branch is updated onto `main` just before merging, which makes a new plan to read.
   - When the night starts with a fresh build, that build has already replaced the template. The rebuild PR is
-    planned and labelled only after the build's manifest PR merged, and a scratch clone of the new template is
-    boot-tested before that manifest PR merges.
+    planned and labelled only after the build's manifest PR merged. Packer's storage job boots the new template once
+    and checks it, and a red job keeps the old entry in the manifest.
   - `apply.yml` checks through the Proxmox API that the clone source exists, so a missing template fails before the
     destroy.
 - **OS updates come only from such a rebuild** (Ben, 2026-12-27): nothing upgrades the running VM. `StorageImageOld` fires

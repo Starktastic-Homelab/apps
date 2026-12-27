@@ -62,9 +62,10 @@ chart, so one file sets their time zone, user IDs, probe thresholds and default 
 An app on a new retained volume sets `retained: <id>` in its `app.yaml`, and the AppSet adds
 `templates/retained-guard.yaml` after the extras: a marker guard runs first and the volume replaces `/config`.
 For a new app, `python3 scripts/new-retained-volume.py services/<group>/<app> <retained|regenerable>` writes
-that line and the inventory entry (`--size`, default `1Gi`; `--id`, default the app's name). To grow a volume
-see [storage-vm-growth.md](docs/runbooks/storage-vm-growth.md); to remove one,
-[storage-vm-expiry.md](docs/runbooks/storage-vm-expiry.md).
+that line and the inventory entry (`--size`, default `1Gi`; `--id`, default the app's name). The app's
+`values.yaml` also needs `controllers.main.pod.nodeSelector: {node-role.kubernetes.io/worker: "true"}`: only
+workers attach these volumes. To grow a volume see [storage-vm-growth.md](docs/runbooks/storage-vm-growth.md); to
+remove one, [storage-vm-expiry.md](docs/runbooks/storage-vm-expiry.md).
 
 A variant is a second instance of an app. `radarr-ru` sets `baseApp: services/media/radarr`, reuses
 radarr's `values.yaml` and adds a short file of its own with `valuesOverride: true`. Six apps are variants:

@@ -85,7 +85,7 @@ class WriteTest(Repo):
         self.assertEqual(inventory, FIXTURE.rstrip()[:-1].rstrip() + ',\n' + entry + '\n]\n')
         self.assertEqual(g.inv.validate(json.loads(inventory), 'head')[0], [])
         for words in (f'{DIR}/app.yaml', g.inv.PATH, 'capacity is checked by CI', 'commit both files', 'hourly',
-                      'ContainerCreating'):
+                      'ContainerCreating', 'node-role.kubernetes.io/worker: "true"'):
             self.assertIn(words, out)
 
     def test_options(self):
@@ -140,6 +140,9 @@ class RefusalTest(Repo):
             ('other flag', 'already has retained:', [], {'new': (DIR, {**NEW[1], 'retained': 'other'})}),
             ('number flag', 'already has retained:', ['--id', '123'], {'new': (DIR, {**NEW[1], 'retained': 123})}),
             ('empty flag', 'already has retained:', [], {'app_text': 'name: myapp\nnamespace: media\nretained:\n'}),
+            ('broken app.yaml', f'{DIR}/app.yaml: ', [], {'app_text': 'name: myapp\n\tnamespace: media\n'}),
+            ('app.yaml is a list', services_only, [], {'app_text': '- name: myapp\n'}),
+            ('conflict markers', f'{g.inv.PATH}: ', [], {'inventory': '<<<<<<< HEAD\n' + FIXTURE}),
             ('size', 'bad size', ['--size', '10G'], {}),
             ('id', 'bad id', ['--id', 'snapshot-x'], {}),
             ('guard name', 'guard.py refuses', ['--id', 'x-'], {}),

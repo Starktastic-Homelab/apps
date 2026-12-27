@@ -40,6 +40,14 @@ inv = module('check_retained_inventory', HERE / 'check-retained-inventory.py')
 guard_py = module('retained_guard', HERE.parent / 'infrastructure/base-configs/files/retained-startup/guard.py')
 
 
+def parse(load, source, name):
+    """load(source); a file that does not parse refuses, and the message names it."""
+    try:
+        return load(source)
+    except (ValueError, yaml.YAMLError) as exc:
+        raise Refused(f'{name}: {exc}')
+
+
 def git(root, *args, ok=(0,)):
     """The finished git command; an exit status not in ok refuses."""
     r = subprocess.run(['git', *args], cwd=root, capture_output=True, text=True)
@@ -95,17 +103,18 @@ def write_volume(root, app_dir, volume_class, size, rid):
     if app_dir.name == 'app.yaml':
         app_dir = app_dir.parent
     app_yaml, inventory = root / app_dir / 'app.yaml', root / inv.PATH
-    app = inv.load_yaml(app_yaml) if app_dir.parts[:1] == ('services',) and app_yaml.is_file() else {}
-    if not app.get('name') or not app.get('namespace'):
-        raise Refused(f'{app_dir}/app.yaml must be under services/ and set name and namespace: the guard layer covers '
-                      'app-template services only')
+    service = app_dir.parts[:1] == ('services',) and app_yaml.is_file()
+    app = parse(inv.load_yaml, app_yaml, f'{app_dir}/app.yaml') if service else None
+    if not isinstance(app, dict) or not app.get('name') or not app.get('namespace'):
+        raise Refused(f'no app.yaml with name and namespace at {app_dir}, under services/ of the repo root: the guard '
+                      'layer covers app-template services only')
     if 'chart' in app:
         raise Refused(f'{app_dir}/app.yaml sets chart: wire the volume by hand')
     rid = rid or app['name']
     if 'retained' in app and app['retained'] != rid:
         raise Refused(f'{app_dir}/app.yaml already has retained: {app["retained"]!r}, not {rid!r}; an id never changes')
     inventory_text = inventory.read_text()
-    entries = json.loads(inventory_text)
+    entries = parse(json.loads, inventory_text, inv.PATH)
     if rid in [e['id'] for e in entries]:
         raise Refused(f'id {rid} is already in the inventory')
     entry = {'id': rid, 'namespace': app['namespace'], 'claim': f'{rid}-iscsi', 'size': size, 'class': volume_class,
@@ -125,8 +134,11 @@ def write_volume(root, app_dir, volume_class, size, rid):
     print(f'{app_dir}/app.yaml: {"kept" if new_app == app_text else "written"}')
     print(f'{inv.PATH}: written')
     print('capacity is checked by CI')
-    print("Next: commit both files in the app's PR. The storage run creates the volume within minutes of the merge when\n"
-          'the maintenance lock is free, otherwise at the next hourly run; the pod waits in ContainerCreating until then.')
+    print('Check that values.yaml pins the pod to a worker; the master cannot attach the volume, so a pod there hangs:\n'
+          '  controllers.main.pod.nodeSelector: {node-role.kubernetes.io/worker: "true"}')
+    print("Next: commit both files in the app's PR. The storage run creates the volume within minutes of the merge\n"
+          'when the maintenance lock is free, otherwise at the next hourly run; the pod waits in ContainerCreating\n'
+          'until then.')
 
 
 def main(argv=None):

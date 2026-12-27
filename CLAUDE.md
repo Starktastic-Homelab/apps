@@ -90,7 +90,8 @@ Report what ran. The PR's ArgoCD diff preview is the review of record; renders d
   recreate images, drop RWOP or prune protection, or fake markers to pass a guard.
 - A new app on a retained volume: run `python3 scripts/new-retained-volume.py <app dir> <retained|regenerable>`.
   It writes `retained:` and the inventory entry, and refuses a live app and a reused id; a hand-typed entry
-  skips both refusals. Class never changes afterwards and decides off-site backup.
+  skips both refusals. Class never changes afterwards and decides off-site backup. Pin the pod to a worker in
+  `values.yaml` (`node-role.kubernetes.io/worker: "true"`); the master cannot attach the volume.
 - Maintenance holds are an operation-owned AppProject deny window; toggling autosync is not a hold.
 - Renovate never moves a digest kept in a sibling `sha:`/`digest:` key; pin as `tag: <ver>@sha256:…` instead.
   kube-prometheus-stack's Prometheus and Alertmanager must keep `sha:` (the chart copies `tag` into the

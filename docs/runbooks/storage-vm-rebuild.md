@@ -86,8 +86,11 @@ every writer, until the step 4 gate holds.
 
 ## Rebuild PR pair
 
-Two terraform PRs on the storage root, never in one PR with the k3s root. Until the second merges, the storage VM
-has no destroy guard, and a rebuild is not done while the guard is lifted.
+Two terraform PRs on the storage root, never in one PR with the k3s root. Until the second merges,
+`prevent_destroy` is off and only the delete guard stands: the apply refuses to delete the storage VM unless its data
+disks stay, every node is cordoned and `Ready`, and no node-manual VolumeAttachment exists (terraform
+`docs/storage-safe-maintenance.md`, "Storage VM delete guard"). It does not count iSCSI sessions; the "Writer drain" gate
+does. A rebuild is not done while `prevent_destroy` is off.
 
 1. **The rebuild PR** (terraform, `feat/storage-vm-rebuild`), open and green before the drain:
    - `storage/main.tf`: `prevent_destroy = false`;
@@ -109,7 +112,8 @@ has no destroy guard, and a rebuild is not done while the guard is lifted.
    protection needs it). That is a new head, and `main` may have moved to another provider: run the gate of step 2
    again, on both. Then wait for the plan comment that names the new head. Expected:
    - every check green, `Offline cluster rebuild policy` too; `Apply gate` waits for the label;
-   - k3s plan `No changes.`; storage plan `Plan: 1 to add, 1 to change, 1 to destroy.`;
+   - k3s plan `No changes.`; storage plan `Plan: 1 to add, 1 to change, 1 to destroy.`,
+     then the line `NOTICE: this plan deletes the storage VM`. `REFUSED:` there is a stop: a data disk would change;
    - the disk blocks before and after are identical: `virtio1` and `virtio2` keep their volids,
      `delete_unreferenced_disks_on_destroy = false`, `purge_on_destroy = false`.
 
@@ -140,7 +144,8 @@ has no destroy guard, and a rebuild is not done while the guard is lifted.
    `[W]` `gh pr merge <n> -R Starktastic-Homelab/terraform --squash --match-head-commit <sha>`.
    Expected: `apply.yml` green. The storage step prints `clone source <template vmid> is a template named <name>`,
    then `1 added, 1 changed, 1 destroyed`. 2026-11-25: destroy 3 s, create 22 s (the lab took 55 s). The job
-   `Trigger Ansible after successful lock release` is skipped. Lock `FREE` after. `StorageVMDown` cannot fire here:
+   `Trigger Ansible after successful lock release` is skipped. A red run with `Refusing apply: storage guard: <reason>`
+   changed nothing: "Undo". Lock `FREE` after. `StorageVMDown` cannot fire here:
    Prometheus is drained. **Limit 1 starts when the apply ends.**
 7. The restore PR is "After the rebuild" step 6.
 
@@ -272,7 +277,21 @@ There is no way back to the old root once the apply has destroyed it. Every step
   `before.txt` and the VM is still the old root (its `virtio0` as in `before.txt`); else no uncordon.
   `main` is now ahead of the real state. The fix is a new terraform PR whose plan shows the replace again; it must
   change a file outside `*.md` and `docs/`, or its apply is skipped.
-- The apply fails after it took the lock: the lock stays held in `applying` on purpose. Read the apply log first.
+- The delete guard refuses (`Refusing apply: storage guard: <reason>`): nothing has changed, the storage VM is untouched
+  and the lock is released. Read the lock, then act on the reason:
+  - a node is not cordoned, or a volume is attached: finish "Writer drain" up to its gate and take a fresh `before.txt`;
+  - a data disk changes: the plan is wrong. The fix is a new terraform PR, no re-run;
+  - the cluster does not answer, a node is not `Ready`, or volumes hang on the workers behind a dead storage VM: shut the
+    three k3s VMs down on pve, `[P]` `qm shutdown <vmid>`, and `qm stop <vmid>` for one that hangs. **Ben OK.**
+    `(not rehearsed)` The PR must be planned and green before that, and nothing is pushed after it: with the VMs off the
+    k3s root plans to start them, and the PR is refused for changing both roots. After the apply start the master alone
+    (`storage.yml` skips until k3s answers there) and the workers only after the export gate: they may come back
+    uncordoned. If k3s does not come up on the master, stop and bring it to Ben.
+  - `Proxmox lists no k3s VM`: they were destroyed, or the token cannot read them. Stop and bring it to Ben.
+
+  After the first and the third: **Ben OK**, `[W]` `gh run rerun <run id> --failed -R Starktastic-Homelab/terraform`. It
+  uses the same saved plan. `(not rehearsed)`
+- The apply fails after it took the lock (any other error): the lock stays held in `applying` on purpose. Read the apply log first.
   Release the lock only with **Ben OK**. `repository_dispatch` skips the storage root, so the fix is a new terraform
   PR; keep `prevent_destroy = false` in it if the VM is tainted or half-created.
 - The delete failed and left the old VM stopped: `[P]` `qm start <D1:storage_vmid>`. **Ben OK.** Then follow "VM down".

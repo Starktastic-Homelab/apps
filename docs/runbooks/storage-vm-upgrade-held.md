@@ -59,7 +59,8 @@ Where commands run:
 9. **Reboot.** `[P]` `qm reboot <D1:storage_vmid>` `(not rehearsed)`. **Ben OK.**
    Expected: the boot check passes (`StorageBootCheckFailed` stays quiet), the targets come back, the fencer is active.
 10. **Restore the fence hold.** If step 4 added `hold_fence`: `[S]`
-    `vgchange --devices /dev/disk/by-id/virtio-retained --deltag hold_fence retained` `(not rehearsed)`.
+    `vgchange --devices /dev/disk/by-id/virtio-retained --deltag hold_fence retained` (ran in production on
+    2026-12-28, when automatic fencing was turned on).
 11. **Release the lock.** **Ben OK.** `[R]` `sh /var/lib/homelab-maintenance/bin/lock.sh release storage-upgrade
     claude-code/storage-upgrade/<UTC ts>` (one row). Expected: `released`.
 12. **The assert play.** Dispatch `storage.yml`. **Ben OK.**

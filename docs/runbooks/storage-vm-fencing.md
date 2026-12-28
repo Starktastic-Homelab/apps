@@ -1,10 +1,11 @@
 # Storage-side fencing
 
 How to read `storage-fencer`, and how to fence and unfence a worker by hand (ADR 0017, Hang policy and old-writer
-exclusion). Automatic fencing is on: `retained` carries no `hold_fence` tag, and the fencer by itself fences a
-worker that has been NotReady for 5 minutes. The manual fence is for the cases where the fencer is held, refuses or
-is down. A planned replace of a k3s VM or of the storage VM holds the fencer while it runs ("Planned replace: hold
-the fencer"). The rule never changes: **never move a volume without proof that the old writer is cut off.**
+exclusion). Automatic fencing is on since 2026-12-28: `retained` carries no `hold_fence` tag, and the fencer by
+itself fences a worker that has been NotReady for 5 minutes. The manual fence is for the cases where the fencer is
+held, refuses or is down. A planned replace of a k3s VM or of the storage VM holds the fencer while it runs
+("Planned replace: hold the fencer"). The rule never changes: **never move a volume without proof that the old
+writer is cut off.**
 
 Where commands run:
 - `[S]`: root on the storage VM, `qm guest exec <D1:storage_vmid>` from pve through the helper. ASCII only, no `$`,

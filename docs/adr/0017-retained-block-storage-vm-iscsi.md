@@ -525,8 +525,8 @@ replica for their 2-week retention.
 ### Hang policy and old-writer exclusion
 
 Ben chose automatic storage-side fencing on 2026-11-09, replacing the earlier manual-only policy. It shipped held,
-with `hold_fence` set and the manual fence the only fence (Ben, 2026-11-21). Automatic fencing is on: the hold was
-removed after the combined rebuild of the storage VM and the k3s VMs (Ben, 2026-12-10).
+with `hold_fence` set and the manual fence the only fence (Ben, 2026-11-21). Automatic fencing is on since 2026-12-28:
+the hold was removed after the combined rebuild of the storage VM and the k3s VMs (Ben, 2026-12-10).
 The rule it keeps is **never move a volume without proof that the old writer is cut off**. Kubernetes' blind timer stays
 off. The out-of-service taint, which force-detaches, is applied only after the storage VM has proven that the old worker
 can no longer reach any target.
@@ -971,7 +971,8 @@ adversarial verifier.
   itself (`homelab-guest-autostart.service`, 30 min limit), then the hourly health check reports a guest that is
   still stopped. `StorageVMDown` cannot fire while Prometheus is down; the Watchdog dead-man check pages ("Silent
   storage-VM failure" below). Until the start every retained app waits. This reverses the no-retry half of migration
-  plan D9 (Ben, 2026-12-11).
+  plan D9 (Ben, 2026-12-11). Proven on 2026-12-28: on a planned host reboot with a late NFS, pve refused the storage VM
+  once and the unit started it.
 - **A missing `regen` VG stops retained changes.** The dry run fails on any missing VG (migration plan D42, accepted by
   Ben 2026-11-22), so a `regen` disk that is out at dry-run time pauses retained creates and grows until it returns.
   A lost regen disk returns from the replica (`storage-vm-restore.md` "Whole-disk restore", regen only); a blank
@@ -1063,16 +1064,19 @@ Ran 2026-11-16 to 2026-11-19 and torn down; results and findings in
 report's Limits), with where each closes:
 
 - the whole boot sequence on the final code (Check 1 below): Foundation gate F2;
-- a storage VM rebuild on a fresh clone with `virtio0` declared (Check 3): Foundation gate F1;
+- a storage VM rebuild on a fresh clone with `virtio0` declared (Check 3): Foundation gate F1 (the VGs held no
+  data), then the rebuild with every volume on it, on 2026-12-27 (every volume kept its identity);
 - the migration copy Job, and democratic-csi beside a live Proxmox CSI on the same workers: the first cutover
   (tempo, regenerable, old image kept);
 - scale: 3 volumes against about 33, one fio and one SQLite stream, no concurrent load: watched as cutovers add
   volumes, then migration plan Task 5.8 (one worker) and Task 5.10 (planned host reboot with every retained volume
-  staged, including the `retained` LUN-0 restore and `storage_boot_check_ok` with real LVs);
+  staged, including the `retained` LUN-0 restore and `storage_boot_check_ok` with real LVs), then a hard stop of
+  both workers at once with every volume attached, under `hold_fence` (2026-12-28: all 33 volumes came back with
+  no ext4 error; Jellyfin's on the other worker, because the GPU of its own was not ready yet);
 - the single-app restore from a ZFS clone and the off-site `restic restore` (Check 10): cutover gate C1;
 - the production timings: the fencer ran at a 60 s threshold, not 300 s, and Check 11 was not re-run at 300 s: Check 11
-  at the first planned worker reboot after Retirement; the fence at 300 s is Gate R1, run right after automatic
-  fencing was turned on (Migration 4);
+  at the first planned worker reboot after Retirement; the fence at 300 s is Gate R1, passed on 2026-12-28, right
+  after automatic fencing was turned on (Migration 4);
 - **accepted untested** (Ben, 2026-11-21):
   - a stall of the `retained` disk or of the whole backend. Every lab stall hit `regen`, on its own storage. In
     production it can only be staged by stalling pve's NFS, which freezes Proxmox CSI and every VM as it does today.
@@ -1080,7 +1084,8 @@ report's Limits), with where each closes:
     isolation);
   - real hangs: every hang was simulated (`qm suspend`, `SIGSTOP`, an in-guest freeze, `link_down`);
   - the cold-boot fence rule (F18) on a real host boot with fencing on: lab-tested only through guest cycles, and F2
-    ran with `hold_fence` set; it is part of Gate R1, on the first planned host reboot with automatic fencing on;
+    ran with `hold_fence` set. Proven on 2026-12-28: the first planned host reboot with automatic fencing on fenced
+    nothing (part of Gate R1);
   - smaller paths, argued from source or code reading: F6's mount wait over 120 s
     (kubelet's Uncertain path) and F7 route 2. `StorageFencerBlind`'s absent legs left this list: they are
     `absent_over_time(...[5m])`, and promtool cases in apps CI show one failed scrape stays quiet and a sustained

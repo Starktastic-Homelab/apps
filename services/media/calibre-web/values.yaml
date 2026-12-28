@@ -4,7 +4,7 @@ controllers:
       main:
         image:
           repository: ghcr.io/crocodilestick/calibre-web-automated
-          tag: v4.0.8@sha256:1297be5207318acea7030884a2d283ef3e805c745eaeaa4c5602bc3dc9b7f47a
+          tag: v5.0.0@sha256:66343753797f5eb929fdadfe6c251963c57a25201c2c19cc1d1a6a0246772bec
         env:
           NETWORK_SHARE_MODE: "true"
           TRUSTED_PROXY_COUNT: "1"

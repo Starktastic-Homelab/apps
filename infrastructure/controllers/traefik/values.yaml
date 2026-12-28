@@ -139,6 +139,9 @@ volumes:
   - name: crowdsec-bouncer-key
     mountPath: /etc/crowdsec
     type: secret
+  - name: crowdsec-bouncer-tls
+    mountPath: /etc/crowdsec-tls
+    type: secret
 
 # -----------------------------------------------------------------------------
 # Distributed tracing (OTLP → Alloy → Tempo)

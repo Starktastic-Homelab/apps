@@ -1,0 +1,42 @@
+# CA for CrowdSec's LAPI, agent and bouncer certificates (ADR 0027). It lives here because cert-manager reads a
+# ClusterIssuer's Secret from its own namespace, and because this app deploys before Traefik and CrowdSec.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: crowdsec-ca-selfsigned
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: crowdsec-ca
+  namespace: cert-manager
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  isCA: true
+  commonName: crowdsec-ca
+  secretName: crowdsec-ca
+  duration: 87600h # 10 years
+  renewBefore: 8760h # 1 year
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    # A new key would break trust with every certificate already issued.
+    rotationPolicy: Never
+  issuerRef:
+    name: crowdsec-ca-selfsigned
+    kind: ClusterIssuer
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: crowdsec-ca
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  ca:
+    secretName: crowdsec-ca

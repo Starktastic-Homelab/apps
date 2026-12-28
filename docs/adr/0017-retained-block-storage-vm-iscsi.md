@@ -51,7 +51,8 @@ runbook (3–10 files, apps commits f2a19da8, 8e27acc4, a7f1d79e, 663be3f9). An 
 - Two workers.
 - The off-site backup scope excludes regenerable stores (ansible `roles/proxmox_backup/defaults/main.yml`).
 - Hung workers are fenced automatically at the storage side, never by a timer (Ben, 2026-11-09). Automatic fencing
-  ships held: until a later decision turns it on, the manual fence is the only fence (Ben, 2026-11-21).
+  shipped held (Ben, 2026-11-21) and was turned on after the combined rebuild of the storage VM and the k3s VMs
+  (Ben, 2026-12-10).
 
 ## Decision
 
@@ -65,7 +66,7 @@ democratic-csi.
 
 - Debian 13, built from its own Packer storage image (below), with about 2 vCPU and 2 GiB RAM.
 - It has its own Terraform root, `storage/`, with its own backend key in the same Garage `terraform-state` bucket,
-  outside `modules/vm` and the k3s cohort. It uses `prevent_destroy` and `ignore_changes` on its clone source, so a new
+  outside `modules/vm`. It uses `prevent_destroy` and `ignore_changes` on its clone source, so a new
   image, a cluster rebuild or a destroy-mode apply never replaces it.
   - `validate-and-plan.yml` and `drift.yml` gain a matrix entry for `storage/`.
   - `maintenance_apply.py` gains a `--chdir` argument, used in normal mode only, under the same maintenance lock and
@@ -525,8 +526,9 @@ replica for their 2-week retention.
 
 ### Hang policy and old-writer exclusion
 
-Ben chose automatic storage-side fencing on 2026-11-09, replacing the earlier manual-only policy. It ships held:
-`hold_fence` stays set and the manual fence stays the only fence until a later decision turns it on (Ben, 2026-11-21).
+Ben chose automatic storage-side fencing on 2026-11-09, replacing the earlier manual-only policy. It shipped held,
+with `hold_fence` set and the manual fence the only fence (Ben, 2026-11-21). Automatic fencing is on since 2026-12-28:
+the hold was removed after the combined rebuild of the storage VM and the k3s VMs (Ben, 2026-12-10).
 The rule it keeps is **never move a volume without proof that the old writer is cut off**. Kubernetes' blind timer stays
 off. The out-of-service taint, which force-detaches, is applied only after the storage VM has proven that the old worker
 can no longer reach any target.
@@ -570,8 +572,8 @@ hold:
 4. No other worker is fenced. At most one worker is fenced at a time.
 5. Every VolumeAttachment on the worker belongs to democratic-csi. The taint force-detaches every driver's volumes, and
    the fence proves nothing about Proxmox CSI disks, so a worker that still holds one is refused.
-6. The `retained` VG is tagged neither `hold_fence` nor `hold_create`. `hold_fence` is the manual pause for runbooks and
-   the migration, and it stays set after Retirement until a later decision turns automatic fencing on (Ben, 2026-11-21).
+6. The `retained` VG is tagged neither `hold_fence` nor `hold_create`. `hold_fence` is the manual pause for runbooks:
+   a planned replace of a k3s VM or of the storage VM sets it first and removes it last ("Planned events" below).
    It blocks new fences only: a fence that has started finishes, taint included (see below).
 
 **How it fences.** It works under the storage VM's LIO lock (`flock /run/lock/storage-lio`, which the reconcile shares),
@@ -681,6 +683,8 @@ its journal line. apps alerts on:
 - `StorageFencerRefusing`: a `storage_fencer_refusing` series held for 2 minutes with any reason but the two waiting
   ones (`not-ready-too-short`, `watch-too-short`), so a worker that is NotReady past 300 s and not fenced pages,
   whether a hold, `foreign-va`, `no-peer` or `one-at-a-time` stops the fence;
+- `StorageHoldFence` (warning): `storage_hold_fence` at 1 for 2 hours, so a hold that a planned replace left set is
+  noticed;
 - an out-of-service taint present for over 15 minutes, from kube-state-metrics `kube_node_spec_taint`, which does not
   depend on the fencer.
 
@@ -692,8 +696,11 @@ its journal line. apps alerts on:
   journals.
 - It cannot corrupt anything.
 
-**Planned events need nothing.**
+**Planned events: a reboot needs nothing, a replace holds the fencer.**
 
+- A planned replace of a k3s VM or of the storage VM needs one step: the person who merges it adds `hold_fence`
+  first and removes it last (Ben, 2026-12-10; `docs/runbooks/storage-vm-fencing.md`, "Planned replace: hold the
+  fencer"). No code checks it; `StorageHoldFence` catches a hold that was forgotten.
 - A normal reboot comes back well within 5 minutes. A worker that is fenced and rebooted afterwards is unfenced on its
   own.
 - A host cold boot fences nothing: the API's NotReady from before the shutdown predates the watch start. The cost is
@@ -843,8 +850,9 @@ goes through the tag, so the normal unfence clears it later:
      matching `fenced:` tag. Targets for volumes created after the snapshot come back empty: the LIO configuration is
      on the root disk, which the restore does not roll back, and `targetctl` skips the missing backstore. The reconcile
      neither flags nor removes them (lab F17), so list them here and remove them by hand.
-  6. Clear `hold_create`. Put `hold_fence` back to the state recorded in step 1: while automatic fencing is held (Ben,
-     2026-11-21), it stays set. Then release the lock, remove the syncWindow, and scale the writers back up.
+  6. Clear `hold_create`. Put `hold_fence` back to the state recorded in step 1: if step 1 found none (the normal
+     case with automatic fencing on), remove it. Then release the lock, remove the syncWindow, and scale the writers
+     back up.
 
   The hold is the only protection against a disk restored to an older snapshot recreating later volumes empty. Ben chose
   this over a Git field or an automatic ledger mirror.
@@ -951,12 +959,12 @@ adversarial verifier.
 - No slot budget, and no slot alerts.
 - A new stateful app is one inventory entry plus `retained: <id>` in its `app.yaml`, in one PR (plus a mount list if
   its data is not at `/config`). Its storage appears on merge.
-- Automatic fencing ships held: `hold_fence` stays on `retained` after Retirement, and turning it on is a later
-  decision (Ben, 2026-11-21). Until then, a lost or hung worker's retained apps wait for the manual fence (Hang policy)
-  or for the worker to come back. Once it is on, losing or hanging a worker no longer strands volumes. About 6 minutes
+- With automatic fencing on, losing or hanging a worker no longer strands volumes. About 6 minutes
   after it hangs (about 5 minutes after it goes NotReady), the storage VM cuts it off, and its stateful apps run on the
   other worker about 7 minutes after the hang, with no one at the keyboard. Extrapolated from lab runs at a 60 s
   threshold, plus 240 s for the 300 s one: fences 106-112 s and writers back 2 min 48 s to 3 min 5 s after the hang.
+  While `hold_fence` is set (a planned replace), a lost or hung worker's retained apps wait for the manual fence (Hang
+  policy) or for the worker to come back, and `StorageFencerRefusing` pages.
 - The storage VM can later grow into the NAS.
 
 **Harder or new**
@@ -965,7 +973,8 @@ adversarial verifier.
   itself (`homelab-guest-autostart.service`, 30 min limit), then the hourly health check reports a guest that is
   still stopped. `StorageVMDown` cannot fire while Prometheus is down; the Watchdog dead-man check pages ("Silent
   storage-VM failure" below). Until the start every retained app waits. This reverses the no-retry half of migration
-  plan D9 (Ben, 2026-12-11).
+  plan D9 (Ben, 2026-12-11). Proven on 2026-12-28: on a planned host reboot with a late NFS, pve refused the storage VM
+  once and the unit started it.
 - **A missing `regen` VG stops retained changes.** The dry run fails on any missing VG (migration plan D42, accepted by
   Ben 2026-11-22), so a `regen` disk that is out at dry-run time pauses retained creates and grows until it returns.
   A lost regen disk returns from the replica (`storage-vm-restore.md` "Whole-disk restore", regen only); a blank
@@ -1057,16 +1066,19 @@ Ran 2026-11-16 to 2026-11-19 and torn down; results and findings in
 report's Limits), with where each closes:
 
 - the whole boot sequence on the final code (Check 1 below): Foundation gate F2;
-- a storage VM rebuild on a fresh clone with `virtio0` declared (Check 3): Foundation gate F1;
+- a storage VM rebuild on a fresh clone with `virtio0` declared (Check 3): Foundation gate F1 (the VGs held no
+  data), then the rebuild with every volume on it, on 2026-12-27 (every volume kept its identity);
 - the migration copy Job, and democratic-csi beside a live Proxmox CSI on the same workers: the first cutover
   (tempo, regenerable, old image kept);
 - scale: 3 volumes against about 33, one fio and one SQLite stream, no concurrent load: watched as cutovers add
   volumes, then migration plan Task 5.8 (one worker) and Task 5.10 (planned host reboot with every retained volume
-  staged, including the `retained` LUN-0 restore and `storage_boot_check_ok` with real LVs);
+  staged, including the `retained` LUN-0 restore and `storage_boot_check_ok` with real LVs), then a hard stop of
+  both workers at once with every volume attached, under `hold_fence` (2026-12-28: all 33 volumes came back with
+  no ext4 error; Jellyfin's on the other worker, because the GPU of its own was not ready yet);
 - the single-app restore from a ZFS clone and the off-site `restic restore` (Check 10): cutover gate C1;
 - the production timings: the fencer ran at a 60 s threshold, not 300 s, and Check 11 was not re-run at 300 s: Check 11
-  at the first planned worker reboot after Retirement; the fence at 300 s waits for Gate R1, which comes with the later
-  decision to turn automatic fencing on;
+  at the first planned worker reboot after Retirement; the fence at 300 s is Gate R1, passed on 2026-12-28, right
+  after automatic fencing was turned on (Migration 4);
 - **accepted untested** (Ben, 2026-11-21):
   - a stall of the `retained` disk or of the whole backend. Every lab stall hit `regen`, on its own storage. In
     production it can only be staged by stalling pve's NFS, which freezes Proxmox CSI and every VM as it does today.
@@ -1074,8 +1086,8 @@ report's Limits), with where each closes:
     isolation);
   - real hangs: every hang was simulated (`qm suspend`, `SIGSTOP`, an in-guest freeze, `link_down`);
   - the cold-boot fence rule (F18) on a real host boot with fencing on: lab-tested only through guest cycles, and F2
-    runs with `hold_fence` set; first seen at the first host reboot after automatic fencing is turned on (a later
-    decision);
+    ran with `hold_fence` set. Proven on 2026-12-28: the first planned host reboot with automatic fencing on fenced
+    nothing (part of Gate R1);
   - smaller paths, argued from source or code reading: F6's mount wait over 120 s
     (kubelet's Uncertain path) and F7 route 2. `StorageFencerBlind`'s absent legs left this list: they are
     `absent_over_time(...[5m])`, and promtool cases in apps CI show one failed scrape stays quiet and a sustained
@@ -1086,8 +1098,8 @@ afterwards. The fencer treats both nodes as workers and only the agent is ever f
 lab. Every check had to pass. Status 2026-11-19: Check 10 is partial, Check 1 passed on code from before its fixes, and
 Check 3 passed with the rebuild on a fresh clone with `virtio0` declared traced in source only (noted below); the rest
 passed. **Decided (Ben, 2026-11-21): no second lab.** Checks 1, 3 and 10 and most unproven items close in production as
-gates in Migration (F1 and F2 before the first cutover, C1 before the Servarr apps; R1 waits for the later
-automatic-fencing decision); the rest are accepted untested (below).
+gates in Migration (F1 and F2 before the first cutover, C1 before the Servarr apps; R1 right after automatic
+fencing is turned on); the rest are accepted untested (below).
 
 1. **Boot.** A cold host boot in the production order of Boot order: TrueNAS is ordered first, but its NFS is the last
    thing to come up (Ben, 2026-11-17). Also a reboot of only the storage VM. Every target returns with no manual step, and `rtslib-fb-targetctl.service` is
@@ -1178,14 +1190,14 @@ automatic-fencing decision); the rest are accepted untested (below).
      drill from it has passed.** Met on 2026-11-13 (ansible `docs/backup-and-restore.md`, **Restore drill**). At
      migration start, re-check that `pve-backup` has been green for 7 days and pstore is empty.
 1. **Lab qualification** as above: ran 2026-11-16 to 2026-11-19. Its gaps close in production through gates F1, F2 and
-   C1 below (Ben, 2026-11-21); Gate R1 waits for the later decision to turn automatic fencing on. Each gate runs only
+   C1 below (Ben, 2026-11-21); Gate R1 runs right after automatic fencing is turned on (4 below). Each gate runs only
    with Ben's OK at the time.
 2. **Foundation.**
    1. The bridge PR.
    2. The three-image Packer layout (one full cluster rebuild).
    3. The storage VM, the data disks and the VG bootstrap. The bootstrap tags `retained` `hold_fence`, so automatic
       fencing stays off while Proxmox CSI disks remain attached to the workers, and after Retirement too (Ben,
-      2026-11-21). The manual fence is the only fence until a later decision turns automatic fencing on.
+      2026-11-21). The manual fence is the only fence until automatic fencing is turned on (4 below).
    4. The worker NICs, folded into the three-image rebuild (D3).
    5. democratic-csi next to Proxmox CSI. The inventory starts empty.
    6. **Gates before the first cutover**, while the VGs hold no data:
@@ -1238,9 +1250,10 @@ automatic-fencing decision); the rest are accepted untested (below).
    - Move `k3s_node_retirement_enabled` and its CA path to their own file before `group_vars/all/proxmox_csi.yml` goes,
      and repoint `scripts/tests/test_proxmox_csi_bootstrap.py`.
    - Remove terraform's `k3s_resource_pool` and its `ignore_changes` on `disks[0].scsi`.
-   - Automatic fencing stays off after Retirement: `hold_fence` stays on `retained`, the fencer keeps refusing, and the
-     manual fence stays the only fence (Ben, 2026-11-21). Turning it on, with Gate R1 (a planned `qm suspend` fence
-     drill at the 300 s threshold), is a later decision.
+   - Automatic fencing stayed off through Retirement (Ben, 2026-11-21) and through the combined rebuild of the storage
+     VM and the k3s VMs (Ben, 2026-12-10). After that rebuild `hold_fence` was removed from `retained`, and Gate R1
+     followed: a planned `qm suspend` fence drill at the 300 s threshold, ended by `qm stop` and `qm start`, then one
+     planned host reboot for the cold-boot rule (F18).
    - Check 11 at 300 s runs at the first planned worker reboot after Retirement, with fencing held.
    - Replace the `CLAUDE.md` contract row "CSI pool, slots, topology" with storage-VM rows.
 

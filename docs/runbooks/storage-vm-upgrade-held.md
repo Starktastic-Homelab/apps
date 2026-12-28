@@ -44,7 +44,8 @@ Where commands run:
    `deploy.yml`. Before the first use, check both hashes (`storage-vm-cutover.md`, "Before you start"). It hardcodes
    the cutover prefix, so the operation reads `storage-cutover:storage-upgrade` (as the Task 5.x scale gate does).
    Hourly `storage.yml` runs then skip.
-3. **Drain the writers.** `storage-vm-rebuild.md` "Writer drain", every step. Expected: no Pod mounts a storage VM
+3. **Drain the writers.** `storage-vm-rebuild.md` "Writer drain", steps 1 to 4 by hand: `storage-day.py drain`
+   refuses, because step 2 holds the lock. Expected: no Pod mounts a storage VM
    volume, `[S]` `targetcli sessions` lists none.
 4. **Hold the fencer.** `[S]` `vgchange --devices /dev/disk/by-id/virtio-retained --addtag hold_fence retained`
    `(not rehearsed)`, unless `retained` already has it (record which). A worker that loses its session must not be

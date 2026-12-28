@@ -1,4 +1,9 @@
-# NAS transport
+# Storage scripts
+
+`storage-day.py` has the commands of a storage VM rebuild (`read`, `gate`, `drain`, `uncordon`). Use it only from
+[the runbook](../../docs/runbooks/storage-vm-rebuild.md).
+
+## NAS transport
 
 `nas_rpc.py` is the shared credential-private TrueNAS transport. It verifies the
 CA and independent leaf fingerprint, bounds RPC calls and suppresses secrets from

@@ -162,7 +162,7 @@ risk on 2026-11-25; no cron or timer is paused.
    removed and panic-reboot is on, so pstore alone may miss a shutdown oops.
 4. The hourly health run after `usbbk-import` is green. F2: the scheduled 17:00 run was green, so no start was needed.
    If none is due within the hour, one `systemctl start homelab-backup@health.service`. **Ben OK.**
-5. **A guest refused as `not online` (late NFS)** `(not rehearsed)`. pve retries the start itself:
+5. **A guest refused as `not online` (late NFS)** (proven on 2026-12-28). pve retries the start itself:
    `homelab-guest-autostart.service` waits up to 30 min for `k3s-block` and then starts each onboot guest that is
    still stopped (this reverses the no-retry half of D9). `[P]` `journalctl -b -u homelab-guest-autostart --no-pager`.
    Expected: `autostart: waiting for storage k3s-block, guests <ids>`, then `autostart: started <vmid>`. Record it.
@@ -197,7 +197,7 @@ from the hand rows `rows-post2.json` (qmstart warnings, canary journal) and `row
    `hold_fence` set; now `retained` has no hold tag before and after.
 2. **The fencer (F18).** No hold is set, so only the watch-start rule keeps this boot from fencing: the fencer
    counts a worker's NotReady from its own first API read, not from before the shutdown. PASS: `[S]`
-   `journalctl -b -u storage-fencer -o cat --no-pager | grep -c "^fence "` prints `0` `(not rehearsed)`, no
+   `journalctl -b -u storage-fencer -o cat --no-pager | grep -c "^fence "` prints `0` (proven on 2026-12-28), no
    `fenced:` tag and an empty `fenced` set. While the workers boot it may log a waiting reason (`watch-too-short`,
    `not-ready-too-short`). Until k3s answers it logs "No route to host" to the API: expected.
    **Any fence during the boot is F18 failing, and a stop.** Put the hold back, **Ben OK**: `[S]`

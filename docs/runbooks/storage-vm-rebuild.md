@@ -33,7 +33,8 @@ with the Proxmox CSI retirement (ADR 0017 Migration 4).
   `qm config <D1:storage_vmid> | grep -E "^(protection|lock|hookscript):"` prints nothing; no ACL on
   `/vms/<D1:storage_vmid>` (a destroy drops it, memory `pve-destroy-drops-vm-acl`).
 - `[S]` `storage-fencer status`: `"fenced": {}`. Any fenced worker is a stop. Record `holds`: the same holds must be
-  there after the rebuild.
+  there after the rebuild. With automatic fencing on, add `hold_fence` before the rebuild PR merges and remove it
+  last: `storage-vm-fencing.md` "Planned replace: hold the fencer".
 - No packer `build.yml` run queued or in progress, and no packer push while the rebuild PR is open: every build
   replaces the template at its fixed VMID (ADR, "A deliberate rebuild is its own PR").
 - The template. Without a build, the rebuild runs on the template that `packer-manifest.json` on terraform `main`

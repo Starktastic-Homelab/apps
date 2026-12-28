@@ -1,10 +1,10 @@
 # Storage-side fencing
 
 How to read `storage-fencer`, and how to fence and unfence a worker by hand (ADR 0017, Hang policy and old-writer
-exclusion). Automatic fencing ships held: `hold_fence` stays on `retained`, and the manual fence is the only fence
-until a later decision turns automatic fencing on (Ben, 2026-11-21). `hold_fence` stays on `retained` after
-Retirement (Proxmox CSI removed 2026-12-04, its Proxmox identity 2026-12-06), so the manual fence is still the only
-fence. The rule never changes: **never move a volume without proof that the old writer is cut off.**
+exclusion). Automatic fencing is on: `retained` carries no `hold_fence` tag, and the fencer by itself fences a
+worker that has been NotReady for 5 minutes. The manual fence is for the cases where the fencer is held, refuses or
+is down. A planned replace of a k3s VM or of the storage VM holds the fencer while it runs ("Planned replace: hold
+the fencer"). The rule never changes: **never move a volume without proof that the old writer is cut off.**
 
 Where commands run:
 - `[S]`: root on the storage VM, `qm guest exec <D1:storage_vmid>` from pve through the helper. ASCII only, no `$`,
@@ -31,7 +31,8 @@ The taint is exactly `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute` 
 ## Reading the fencer
 
 1. `[S]` `storage-fencer status`. Prints the fence tags, the holds and the bootID history as JSON. Exit 1 when a fence
-   tag is malformed or conflicting. Normal: `"fenced": {}` and `"holds": ["hold_fence"]`.
+   tag is malformed or conflicting. Normal: `"fenced": {}` and `"holds": []`. During a planned replace:
+   `"holds": ["hold_fence"]` ("Planned replace: hold the fencer").
 2. `[S]` `storage-fencer prove <node>`. A read-only proof as JSON: `acl_present` per target, `addr_in_set`,
    `established`. Exit 0 only when every leg passes (no ACL, address in the set, no socket).
 3. `[S]` `journalctl -u storage-fencer -o short-iso --since "<UTC time>" --no-pager | tail -200`. Use an absolute
@@ -67,6 +68,9 @@ The taint is exactly `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute` 
    - **`StorageFencerRefusing`**: a worker has been NotReady for over 5 minutes and the fencer does not fence it. The
      `reason` label is the reason word of the journal line in step 3; the two waiting reasons never fire it. Under
      `hold_fence` or `hold_create` nothing fences the worker until someone acts: "Manual fence".
+   - **`StorageHoldFence`** (warning): `hold_fence` has been set for over 2 hours, so no worker is fenced
+     automatically. A planned replace removes its hold at its end; a hold older than that was forgotten: "Planned
+     replace: hold the fencer", steps 4 and 5.
    - **`NodeOutOfServiceTaintStuck`**: an out-of-service taint present for over 15 minutes. Check `status`: a taint
      with no `fenced:` tag is a leftover; one with a tag waits for the worker's reboot.
 
@@ -104,30 +108,34 @@ workers NotReady).
    pod's last ack; Task 3.10 after a `qm stop` of the live writer: attach 5 s after the taint, MMP wait 44 s,
    `count=` equal to the last streamed ack).
 
-## Planned drill or maintenance: cordon first
+## Planned replace: hold the fencer
 
-Written before Retirement, for a planned stop of a worker that held Proxmox CSI volumes (Task 3.10, 2026-11-26). Since
-Retirement no worker holds one, so step 2 passes at once and the cordon only moves pods ahead of the stop. Moving those
-pods first leaves no foreign VolumeAttachment, so the running fencer taints by itself, after its proof, and only the
-retained volumes are force-detached; no Proxmox CSI disk is.
+With automatic fencing on, the person who merges a planned replace of a k3s VM or of the storage VM adds `hold_fence`
+first and removes it last (Ben, 2026-12-10). During a replace a worker can be NotReady for longer than 5 minutes
+while its peer is Ready, and that is what the fencer acts on. No code checks this rule: a packer manifest PR passes
+terraform's `Apply gate` with no label. A planned reboot takes no hold (`pve-planned-reboot.md`).
 
-1. `[K]` `cordon <node>`. **Ben OK.** Then delete its pods by name, **Ben OK** for the list: postgres alone first and
-   wait until it is Running on the other worker (every app behind it blips), then the other critical block-volume
-   apps, the stateless pods, the remaining block-volume apps, and last the apps the other worker has no slot for.
-   Never a DaemonSet pod or a retained writer. The other worker takes 29 Proxmox CSI volumes (ansible
-   `group_vars/all/proxmox_csi.yml`); the rest stay Pending (`exceed max volume count`) until the worker is back.
-2. Wait until the worker has no Proxmox CSI VolumeAttachment and `[P]` `qm config <vmid>` has no `scsiN:` line
-   (Task 3.10: 16-31 s after the last delete; poll, do not time it).
-3. `[P]` `qm stop <vmid>`, **Ben OK**, then "Manual fence" from step 1. The fencer's own taint replaces step 3's
-   hand taint, and Ben's OK for the fence covers it.
-4. After "Manual unfence": `[K]` `uncordon <node>`, **Ben OK**. The Pending pods start on it. Nothing else moves
-   back: to rebalance, cordon the other worker for the moves only and delete a few pods by name (**Ben OK**).
+1. Before the replace PR is merged: `[S]` `storage-fencer status`. Expected: exit 0 and `"fenced": {}`. A `fenced:`
+   tag is a stop: a leftover tag would cut a rebuilt worker of the same name off again, even under the hold.
+2. If `"holds"` already has `hold_fence`: write that down and do not add it. Else, **Ben OK**: `[S]`
+   `vgchange --devices /dev/disk/by-id/virtio-retained --addtag hold_fence retained`
+   Then `[S]` `storage-fencer status`. Expected: `"holds": ["hold_fence"]`.
+3. Merge and run the replace (the k3s VMs: the terraform PR and the deploy it dispatches; the storage VM:
+   `storage-vm-rebuild.md`). Expected while it runs: `StorageFencerRefusing` if one worker stays NotReady for over
+   about 7 minutes while the master is up.
+4. The end of the replace. All of these hold: after a k3s replace the deploy run is green, its job `fencer-token`
+   included; after a storage VM rebuild `storage-vm-rebuild.md` "After the rebuild" is done to its last step; every
+   node is Ready and not cordoned; `StorageFencerBlind` is quiet; `[S]` `storage-fencer status` shows
+   `"fenced": {}`; and `[S]`
+   `grep -c "^storage_fencer_refusing" /var/lib/prometheus/node-exporter/storage-fencer.prom` prints `0`. A miss is a
+   stop: the hold stays, because the first loop after its removal may fence.
+5. Only if step 2 added the hold, **Ben OK**: `[S]`
+   `vgchange --devices /dev/disk/by-id/virtio-retained --deltag hold_fence retained`
+   Then `[S]` `storage-fencer status`. Expected: `"holds": []`, and within 15 s
+   `grep "^storage_hold_fence" /var/lib/prometheus/node-exporter/storage-fencer.prom` prints `storage_hold_fence 0`.
+   The fencer needs no restart and logs nothing for the change.
 
-Expected alerts, cleared after the uncordon except `ProxmoxCSINodeAttachmentHeadroomLow` on the other worker, which
-stays until a rebalance (step 4): `StorageWorkerFenced` for the node, the Proxmox CSI attachment headroom and capacity
-alerts, `KubePodNotReady`, `KubeDeploymentReplicasMismatch` and `BlackboxProbeFailed` for the Pending apps,
-`TargetDown` for the stopped worker's DaemonSets. `StorageFenceFailed` or `NodeOutOfServiceTaintStuck` is not
-expected.
+`StorageHoldFence` (warning, after 2 hours) means the hold was left set: check step 4, then run step 5.
 
 ## Manual unfence
 
@@ -160,7 +168,7 @@ that really rebooted needs no manual unfence: the loop does it when the worker i
 ## Unfence after a host cold boot
 
 F18: after a host cold boot the API still shows each worker's NotReady from before the shutdown. The fencer counts
-NotReady from its own watch start, so a normal cold boot fences nothing. With `hold_fence` set it cannot fence anyway.
+NotReady from its own watch start, so a normal cold boot fences nothing. Under a hold it cannot fence at all.
 
 If a worker is fenced after a boot anyway (a tag settled on its current bootID, or a fence that started on a boot that
 was Ready only between two reads), it stays fenced while Ready: the fencer cannot tell it from a boot that mounted

@@ -150,6 +150,18 @@ spec:
             description:
               "The hold_create tag is set on the retained volume group, so new volumes are not created and no new fence
               starts."
+        # 1 while the hold_fence tag is set. A planned replace sets it for its run, well under 2 hours.
+        - alert: StorageHoldFence
+          expr: storage_hold_fence{job="storage-vm"} == 1
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Automatic fencing is on hold"
+            description:
+              'The hold_fence tag is set on the retained volume group, so no worker is fenced. A planned replace sets it
+              at the start and removes it at the end. See docs/runbooks/storage-vm-fencing.md, "Planned replace: hold
+              the fencer".'
         - alert: StorageWorkerFenced
           expr: storage_fence_active{job="storage-vm"} == 1
           labels:

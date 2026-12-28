@@ -1,0 +1,85 @@
+# No guard, retained mount default or strategy lines: templates/retained-guard.yaml supplies them.
+controllers:
+  main:
+    containers:
+      main:
+        image:
+          repository: timescale/timescaledb-ha
+          tag: pg18.7-ts2.32.3@sha256:cc6bd9c12357c7434219f0be607d7731fe19a68e529d1d97ac58077505ab1067
+        # Upstream's compose: GeoMetrikks registers 37 background jobs whose refresh policies fire together, and
+        # the default pool of 16 logs "out of background workers". max_worker_processes holds the pool, the
+        # parallel workers and 3 internal processes.
+        args:
+          - -c
+          - timescaledb.max_background_workers=40
+          - -c
+          - max_parallel_workers=8
+          - -c
+          - max_worker_processes=51
+        env:
+          POSTGRES_USER: geouser
+          POSTGRES_DB: geometrikks
+          POSTGRES_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: geometrikks-db-secret
+                key: POSTGRES_PASSWORD
+          # The image default. It sits one level below the mount: the volume root holds lost+found and the
+          # identity marker, and initdb wants an empty directory.
+          PGDATA: /home/postgres/pgdata/data
+        securityContext:
+          # The image's user is the name "postgres" (uid 1000); runAsNonRoot needs the number.
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+        probes:
+          liveness:
+            enabled: true
+            type: TCP
+            port: 5432
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: [pg_isready, -U, geouser, -d, geometrikks, -h, 127.0.0.1]
+              timeoutSeconds: 5
+              failureThreshold: 30
+          startup:
+            enabled: true
+            type: TCP
+            port: 5432
+            spec:
+              failureThreshold: 60
+              periodSeconds: 5
+
+    replicas: 1
+    pod:
+      automountServiceAccountToken: false
+      # The master has no storage bridge NIC.
+      nodeSelector:
+        node-role.kubernetes.io/worker: "true"
+
+service:
+  main:
+    controller: main
+    ports:
+      postgres:
+        port: 5432
+
+persistence:
+  retained:
+    advancedMounts:
+      main:
+        main:
+          - path: /home/postgres/pgdata
+  shm:
+    enabled: true
+    type: emptyDir
+    medium: Memory
+    sizeLimit: 256Mi
+    # Not globalMounts: the guard gets no mount but its own.
+    advancedMounts:
+      main:
+        main:
+          - path: /dev/shm

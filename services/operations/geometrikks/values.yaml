@@ -1,0 +1,115 @@
+controllers:
+  main:
+    containers:
+      main:
+        image:
+          repository: ghcr.io/gilbn/geometrikks
+          tag: 0.29.1@sha256:faa0f16c97cb4728f3c16ab6e4481af23f06901d3c54cdffab521a377dbe0f52
+        env:
+          # Database: services/operations/geometrikks-db.
+          DB_HOST: geometrikks-db
+          DB_USER: geouser
+          DB_DATABASE: geometrikks
+          DB_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: geometrikks-db-secret
+                key: POSTGRES_PASSWORD
+          # Traefik's JSON access log from our Loki (Alloy labels pods by app.kubernetes.io/name). The line filter
+          # drops Traefik's own log lines before GeoMetrikks counts them as skipped. No LOGPARSER_LOG_PATHS: that
+          # makes it a Loki-only install.
+          LOKI_URL: http://loki-gateway.monitoring
+          LOKI_QUERIES: '{app="traefik"} |= "ClientHost"'
+          LOKI_FORMATS: traefik-json
+          LOKI_SERVER_NAMES: traefik
+          # Bans: the bouncer key reads decisions, the machine login writes them. Both are registered in LAPI by
+          # hand once (README). The decisions reach every host through Traefik's crowdsec-bouncer middleware.
+          CROWDSEC_LAPI_URL: https://crowdsec-service.crowdsec:8080
+          CROWDSEC_MACHINE_ID: geometrikks
+          # shortcut: no CA check, like Traefik's bouncer today (insecureVerify); GeoMetrikks has no CA-file
+          # setting. Trust the crowdsec-ca of ADR 0027 once it is live and GeoMetrikks can take a CA.
+          CROWDSEC_VERIFY_TLS: "false"
+          # GeoLite2 downloads with the MaxMind account Alloy's geoipupdate already uses (same namespace).
+          MAXMINDDB_USER_ID:
+            valueFrom:
+              secretKeyRef:
+                name: maxmind-license
+                key: GEOIPUPDATE_ACCOUNT_ID
+          MAXMINDDB_LICENSE_KEY:
+            valueFrom:
+              secretKeyRef:
+                name: maxmind-license
+                key: GEOIPUPDATE_LICENSE_KEY
+          # Sign-in: OIDC only. With OIDC set, no admin password is needed and none is set.
+          OIDC_ISSUER: https://auth.starktastic.net/application/o/geometrikks/
+          OIDC_CLIENT_ID: geometrikks
+          OIDC_REDIRECT_URI: https://geometrikks.internal.starktastic.net/api/v1/auth/oidc/callback
+          OIDC_PROVIDER_NAME: Authentik
+          # Authentik's profile scope carries the groups claim; it defines no "groups" scope.
+          OIDC_SCOPES: openid profile email
+          OIDC_ALLOWED_GROUPS: authentik Admins
+          APP_SESSION_SECURE: "true"
+          # Traefik reaches the pod from the k3s pod network (default cluster CIDR).
+          APP_TRUSTED_PROXIES: 10.42.0.0/16
+          # The image's entrypoint starts as root, chowns /app, /app/logs and /app/data/geoip to PUID:PGID
+          # (common.yaml: 1000) and drops to that user.
+        envFrom:
+          # OIDC_CLIENT_SECRET (scripts/new-oidc-app.sh), CROWDSEC_BOUNCER_API_KEY, CROWDSEC_MACHINE_PASSWORD.
+          - secretRef:
+              name: geometrikks-secret
+        probes:
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health
+                port: 8000
+              timeoutSeconds: 5
+              failureThreshold: 30
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health
+                port: 8000
+              timeoutSeconds: 5
+              failureThreshold: 30
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health
+                port: 8000
+              failureThreshold: 60
+              periodSeconds: 5
+
+    replicas: 1
+    strategy: Recreate
+    pod:
+      automountServiceAccountToken: false
+      # Granian stops with a 15 s worker kill timeout; the default 30 s leaves room for the last ingest batch.
+      terminationGracePeriodSeconds: 30
+
+service:
+  main:
+    controller: main
+    ports:
+      http:
+        port: 8000
+
+persistence:
+  # common.yaml's NFS /config claim: GeoMetrikks keeps its state in TimescaleDB, not in files.
+  config:
+    enabled: false
+  # GeoLite2 files; downloaded again after a restart.
+  geoip:
+    type: emptyDir
+    globalMounts:
+      - path: /app/data/geoip
+  logs:
+    type: emptyDir
+    globalMounts:
+      - path: /app/logs

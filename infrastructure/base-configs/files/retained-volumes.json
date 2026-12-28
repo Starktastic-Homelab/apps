@@ -294,5 +294,13 @@
     "size": "8Gi",
     "class": "retained",
     "origin": "new"
+  },
+  {
+    "id": "geometrikks-db",
+    "namespace": "monitoring",
+    "claim": "geometrikks-db-iscsi",
+    "size": "8Gi",
+    "class": "retained",
+    "origin": "new"
   }
 ]

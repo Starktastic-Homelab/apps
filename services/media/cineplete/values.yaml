@@ -4,7 +4,7 @@ controllers:
       main:
         image:
           repository: sdblepas/cineplete
-          tag: v4.8.14@sha256:4d04038bddce105c6ee69f351c5cb22ffd89197bc3e96f8c3b6ecdfa2ea8c34c
+          tag: v4.8.16@sha256:8ca292269fcd118b48329fb57878d0b2a73cd0c96ad6719ae2d2caa04813c05b
         probes:
           liveness:
             enabled: true

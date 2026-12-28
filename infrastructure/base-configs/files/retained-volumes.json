@@ -299,7 +299,7 @@
     "id": "geometrikks-db",
     "namespace": "monitoring",
     "claim": "geometrikks-db-iscsi",
-    "size": "10Gi",
+    "size": "8Gi",
     "class": "retained",
     "origin": "new"
   }

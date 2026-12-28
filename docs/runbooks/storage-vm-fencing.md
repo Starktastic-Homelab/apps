@@ -46,7 +46,10 @@ The taint is exactly `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute` 
    - `<node>: hold_fence` (or `hold_create`): the hold blocks the new fence. Task 3.10 (2026-11-26): the worker was
      NotReady 52 s after `qm stop`, `not-ready-too-short` until NotReady plus 300 s, then `hold_fence` from about
      6 min after the stop;
-   - `<node>: no-peer`, `<node>: one-at-a-time`, `<node>: no-ready-condition`.
+   - `<node>: cordoned`: the fencer never starts a fence of a cordoned worker, because a planned replace cordons every
+     node first. If it really hangs: "Manual fence";
+   - `<node>: no-peer`: the other worker is not Ready, has the out-of-service taint, or is cordoned;
+   - `<node>: one-at-a-time`, `<node>: no-ready-condition`.
 
    Fence lines: `fence <node>: NotReady past 300 s`, `fence <node>: tagged, bootID not settled yet`,
    `fence <node>: deleted ACL <target>: <info>`, `fence <node>: proven`, `tainted <node>`,
@@ -72,6 +75,8 @@ The taint is exactly `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute` 
    - **`StorageHoldFence`** (warning): `hold_fence` has been set for over 2 hours, so no worker is fenced
      automatically. A planned replace removes its hold at its end; a hold older than that was forgotten: "Planned
      replace: hold the fencer", steps 4 and 5.
+   - **`NodeCordoned`** (warning): a node has been cordoned for over 2 hours. While a worker is cordoned, no hung worker
+     is fenced automatically. Uncordon it once its maintenance has ended (**Ben OK**).
    - **`NodeOutOfServiceTaintStuck`**: an out-of-service taint present for over 15 minutes. Check `status`: a taint
      with no `fenced:` tag is a leftover; one with a tag waits for the worker's reboot.
 

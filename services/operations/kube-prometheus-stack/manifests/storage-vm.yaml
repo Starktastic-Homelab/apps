@@ -230,6 +230,19 @@ spec:
               'Worker {{ $labels.node }} is NotReady (for over 5 minutes, or with no Ready condition) and is not fenced
               ({{ $labels.reason }}), so its retained apps do not move. Under hold_fence or hold_create nothing fences
               it until someone acts. See docs/runbooks/storage-vm-fencing.md, "Reading the fencer" and "Manual fence".'
+        # The fencer neither fences a cordoned worker nor counts it as a peer. A planned replace cordons for well under
+        # 2 hours.
+        - alert: NodeCordoned
+          expr: kube_node_spec_unschedulable == 1
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Node {{ $labels.node }} has been cordoned for over 2 hours"
+            description:
+              'Nothing new is scheduled on {{ $labels.node }}, and while a worker is cordoned no hung worker is fenced
+              automatically. Uncordon it once its maintenance has ended. See docs/runbooks/storage-vm-fencing.md,
+              "Reading the fencer".'
         - alert: NodeOutOfServiceTaintStuck
           expr: kube_node_spec_taint{key="node.kubernetes.io/out-of-service"} == 1
           for: 15m

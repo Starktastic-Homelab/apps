@@ -567,7 +567,7 @@ hold:
    such as a long LIO lock wait. After a host cold boot the API still shows each worker's
    NotReady from before the shutdown, older than 5 minutes; without the watch start the fencer would cut a worker
    that is booting normally (lab finding F18).
-3. Another worker is `Ready` and does not carry the out-of-service taint. Fencing gains nothing when there is nowhere to
+3. Another worker is `Ready`, is not cordoned and does not carry the out-of-service taint. Fencing gains nothing when there is nowhere to
    move, and two failing workers at once point to a network or control-plane fault rather than a dead worker.
 4. No other worker is fenced. At most one worker is fenced at a time.
 5. Every VolumeAttachment on the worker belongs to democratic-csi. The taint force-detaches every driver's volumes, and
@@ -575,6 +575,8 @@ hold:
 6. The `retained` VG is tagged neither `hold_fence` nor `hold_create`. `hold_fence` is the manual pause for runbooks:
    a planned replace of a k3s VM or of the storage VM sets it first and removes it last ("Planned events" below).
    It blocks new fences only: a fence that has started finishes, taint included (see below).
+7. The worker is not cordoned (Ben, 2026-12-28). A planned replace cordons every node before it destroys a VM, so the
+   cordon holds the fencer without a tag. `NodeCordoned` catches a cordon that was forgotten.
 
 **How it fences.** It works under the storage VM's LIO lock (`flock /run/lock/storage-lio`, which the reconcile shares),
 in this order:
@@ -682,9 +684,10 @@ its journal line. apps alerts on:
   noticed. If `StorageFenceDraining` is firing, it is the same wait: do not restart the fencer;
 - `StorageFencerRefusing`: a `storage_fencer_refusing` series held for 2 minutes with any reason but the two waiting
   ones (`not-ready-too-short`, `watch-too-short`), so a worker that is NotReady past 300 s and not fenced pages,
-  whether a hold, `foreign-va`, `no-peer` or `one-at-a-time` stops the fence;
+  whether a hold, a cordon, `foreign-va`, `no-peer` or `one-at-a-time` stops the fence;
 - `StorageHoldFence` (warning): `storage_hold_fence` at 1 for 2 hours, so a hold that a planned replace left set is
   noticed;
+- `NodeCordoned` (warning): a node cordoned for 2 hours, from kube-state-metrics;
 - an out-of-service taint present for over 15 minutes, from kube-state-metrics `kube_node_spec_taint`, which does not
   depend on the fencer.
 

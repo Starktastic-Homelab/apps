@@ -5,8 +5,8 @@ own PR" and Disposable). The data disks are owned by a placeholder VMID, so they
 terraform PR on the storage root alone (until 2026-12-27 a lift and restore pair). It may follow a k3s rebuild on the same night, once the new cluster is
 healthy, or run on its own on the template that terraform `main`'s manifest names. Gate F1 (migration plan Task 3.7)
 ran the first form of this runbook on 2026-11-25 (terraform#252 and #253, F1 PASS) with one writer scaled to 0. This
-form drains the nodes instead; its drain, its read before the export and its export gate are `(not rehearsed)` by
-hand. Also here: what to do when the storage VM is down.
+form drains the nodes instead. It ran on 2026-12-27 with one-off scripts (24 min of storage outage); `storage-day.py`
+replaces them, and its `drain` and `uncordon` are `(not rehearsed)`. Also here: what to do when the storage VM is down.
 
 Where commands run:
 - `[P]`: root on pve, `ssh pve` from the workstation `homelab-ws`.
@@ -14,6 +14,8 @@ Where commands run:
 - `[K]`: `k3s kubectl` on the master, `qm guest exec <master vmid>` on pve. `[N]`: root on a worker,
   `qm guest exec <worker vmid>`.
 - `[W]`: the workstation (`gh`, `git`).
+- `[D]`: `scripts/storage/storage-day.py` of this repo, on the workstation, from a checkout of `main`. `read` and `gate`
+  are read-only; `drain` and `uncordon` change nothing but the k3s nodes.
 
 `R` = `/dev/disk/by-id/virtio-retained`, `G` = `/dev/disk/by-id/virtio-regen`, written out in `[S]` rows. `N` = the
 number of entries in `retained-volumes.json` on apps `main` on the day.
@@ -35,6 +37,10 @@ The storage VM gets OS updates only by a rebuild on a new image (Ben, 2026-12-27
 
 - **Ben OK** for each merge and for each block of live steps: the drain, the two dispatches, the uncordon.
 - Maintenance lock `FREE` before the drain and before each merge. The apply's storage step takes it itself.
+- `[W]` `kubectl get nodes` answers with the nodes of today. After a k3s rebuild on the same night, first run ansible
+  `scripts/get-kubeconfig.sh`: the old file is for the old cluster.
+- `[D]` `read` and `gate` work: `read` ends with exit 0, `gate` prints `PASS`. This is the test of the script while the
+  house still runs. No volume is due for deletion that day (`storage_pending_delete`): it would show in the compare.
 - Outside every backup window. The hourly `storage.yml` runs are not held: merge the rebuild PR after that hour's
   `:05` UTC run (the pve backstop) has ended and before `:40` UTC. GitHub's own cron may fire at any minute; if a
   scheduled run reaches the fresh root first, the export gate reads that run.
@@ -72,6 +78,10 @@ The storage VM gets OS updates only by a rebuild on a new image (Ben, 2026-12-27
 
 The whole house stops: the drain evicts every pod on the workers, the NFS-only apps too. `(not rehearsed)` by hand;
 the same cordon and drain ran from terraform `scripts/maintenance_apply.py` in every k3s rebuild.
+
+`[D]` `drain` does steps 2 to 4 and prints `DRAINED`. It refuses, before any change, on a held lock, a node that is not
+Ready or a fenced worker. It can take 15 minutes: run it in the background, not under a shorter timeout. If it was cut
+off, run it again. `STOP` is the 10-minute stop of step 4. The commands below are for when the script itself is broken.
 
 1. Record the baseline for the watch after the uncordon: `[K]` `get nodes` (three `Ready`, none cordoned); the
    count of VolumeAttachments (the read of step 4); `[S]` `targetcli sessions`; `[K]` the Argo apps by sync and
@@ -128,23 +138,13 @@ count iSCSI sessions; the "Writer drain" gate does.
 
    A push after the plan was read is again a new head: a new plan, a new read, a new label. No job of a plan run is
    re-run once its plan was read.
-4. Drain ("Writer drain"). Then the **baseline** (read-only, `before.txt`):
-   - `[S]` `lvs --devices /dev/disk/by-id/virtio-retained --readonly -o vg_name,lv_name,lv_uuid,lv_size,lv_tags
-     retained`, and the same for `regen` with `virtio-regen`. No LV name ends in `_bk`;
-   - `[S]` `vgs --devices /dev/disk/by-id/virtio-retained --readonly -o vg_name,vg_uuid,vg_tags retained`, and the same
-     for `regen`. The tags hold the holds, the ledgers and the tombstones; no `fenced:` tag;
-   - `[S]` `find /sys/kernel/config/target/iscsi -maxdepth 4 -path "*/acls/*" -type d | sort`: 2N lines (each target,
-     each worker);
-   - `[S]` the LUN 0 map, N lines:
-     `for t in /sys/kernel/config/target/iscsi/iqn*; do for x in $t/tpgt_*/lun/lun_0/*; do [ -L $x ] && echo
-     ${t##*:} $(cat $(readlink -f $x)/udev_path); done; done | sort` (one row);
-   - `[S]` `for d in /dev/retained/* /dev/regen/*; do echo $d $(blkid -o value -s UUID $d); done`: N filesystem
-     UUIDs;
-   - `[S]` `systemctl show storage-fencer -p NRestarts -p ActiveEnterTimestamp`;
-   - `[P]` `pvesh get /nodes/pve/qemu/<D1:storage_vmid>/config --output-format json`, keeping `virtio0`-`virtio2`,
-     `net0`-`net1`, `onboot` and `startup`.
-
-   The rows with a dollar sign ran in this form in Task 5.10 (2026-12-06, every volume); pve must not expand them.
+4. With `hold_fence` already set, if it is used: `[D]` `read --disks > before-disks.txt`. Drain ("Writer
+   drain"). Then the **baseline** (read-only):
+   - `[D]` `read > before.txt`, exit 0: the volume groups (their tags hold the holds, the ledgers and the tombstones),
+     the volumes, the data disks, the filesystem UUIDs, the targets with LUN 0 and the allowed workers. Its first
+     line is not `INCOMPLETE`, and no tag starts with `fenced:`;
+   - `[P]` `qm config <D1:storage_vmid> | grep -E "^(virtio0|net[01]|onboot|startup):"`, saved as `before-vm.txt`: never
+     in `before.txt`, because these change with the rebuild.
 5. Check again: lock `FREE`, packer idle, the template name matches the manifest, that hour's `:05` run has ended and
    it is not yet `:40` UTC. Past `:40` UTC with no `before.txt`: Ben picks the next hour's slot (stay drained) or the
    uncordon.
@@ -175,9 +175,9 @@ There is no way back to the old root once the apply has destroyed it. Every step
 1. **Read before any export** (read-only). First `[W]` `gh run list -R Starktastic-Homelab/ansible --workflow
    storage.yml --limit 5 --json databaseId,event,status,createdAt` (one row): the `storage.yml` runs created since
    the apply ended.
-   - None: `[P]` `qm agent <D1:storage_vmid> ping` answers; `[P]` `virtio1` and `virtio2` read as in `before.txt`;
-     `[S]` the `lvs` and `vgs` rows of the baseline: LV and VG UUIDs and tags equal to `before.txt`, the same holds,
-     no `fenced:` tag. A difference is a hard stop: nothing has written yet. Bring it to Ben. The hourly
+   - None: `[P]` `qm agent <D1:storage_vmid> ping` answers; `[D]` `read --disks > after-disks.txt` ends with exit 0 and
+     `diff before-disks.txt after-disks.txt` prints nothing: LV and VG UUIDs, tags, holds and both data disks are as
+     before. A difference is a hard stop: nothing has written yet. Bring it to Ben. The hourly
      `storage.yml` runs are not held meanwhile; no node is uncordoned. No agent after 10 min is a stop too: read the
      console; the way forward is a new image and a PR that changes `generation` again, or
      `storage-vm-restore.md`.
@@ -210,27 +210,22 @@ There is no way back to the old root once the apply has destroyed it. Every step
    1. `[W]` the run that reconciled, `gh run view <id> -R Starktastic-Homelab/ansible --json conclusion,jobs`: the
       steps `Try the maintenance lock once`, `Reconcile under the lock` and `Release the lock after success` are
       `success`, not `skipped`, and the log has `failed=0`.
-   2. `[S]` `cat /var/lib/prometheus/node-exporter/storage-reconcile.prom`: exactly N `storage_target_missing` lines,
-      all 0, for the ids of the inventory, and a success timestamp later than `uptime -s`.
-   3. `[S]` `cat /var/lib/prometheus/node-exporter/storage-boot-check.prom`: `storage_boot_check_ok 1`, with a
-      timestamp later than `uptime -s`.
-   4. The compare (read-only, `after.txt`, the rows of the baseline):
-      - `virtio1` and `virtio2`: the same volids and sizes. `virtio0` and the MACs are new;
-      - LV names, UUIDs, sizes and tags, VG UUIDs and VG tags identical (the holds, the ledgers, the tombstones).
-        They also match the bootstrap UUIDs (`storage-vm-bootstrap.md`). No LV name ends in `_bk`;
-      - N target IQNs with the same LUN 0 map, and 2N ACLs. Only N ACLs with everything else equal: a worker fell
-        out of the inventory. Stop, fix the inventory cause, dispatch again;
-      - filesystem UUIDs identical, so no `mkfs` ran;
-      - `rtslib-fb-targetctl`, `nftables` and `storage-fencer` active; the fencer has a fresh `ActiveEnterTimestamp`
-        and `NRestarts=0`; the `fenced` set is empty.
+   2. `[D]` `gate` prints `PASS`: every volume of the inventory has its target, the last good reconcile is newer than
+      the boot, the target, firewall and fencer services have been active for a minute, and no
+      worker is fenced. `FAIL` lines name what
+      is wrong.
+   3. The same `PASS` covers the boot check: ok, and newer than the boot.
+   4. The compare (read-only): `[D]` `read > after.txt` ends with exit 0 and `diff before.txt after.txt` prints nothing.
+      A person reads this; the script does not. Equal filesystem UUIDs mean that no `mkfs` ran. If only allowed
+      workers are missing, a worker fell out of the inventory: stop, fix the inventory cause, dispatch again.
 
    Any difference in a UUID, a tag, an IQN or a filesystem UUID is a hard stop: the targets are exported and no
    writer runs. Bring it to Ben; the way forward is `storage-vm-restore.md`.
    The gauges are read on the storage VM, not in Prometheus: its pod is pending while the workers are drained.
    Also read, not gating: the tasks `Find restic` and `Install restic` in the run's log. `ok` means the image
    carried restic; `changed` means the role installed it.
-5. **Uncordon. Ben OK.** Only after the gate, and after one more `[S]` read of the VG tags (the `vgs` row): the
-   same holds as in `before.txt`, no `fenced:` tag. `[K]` `uncordon <worker>` for each worker, then the master.
+5. **Uncordon. Ben OK.** Only after the gate. `[D]` `uncordon` runs `gate` once more, then uncordons the workers and the
+   master last. By hand, if the script itself is broken: `[K]` `uncordon <worker>` for each worker, then the master.
    Limit 2 starts at the first uncordon. Read each minute: the pods that are pending, the VolumeAttachment count,
    `[S]` `targetcli sessions`, the Argo apps. Pass: no pod with a retained claim is pending and the counts equal the
    "Writer drain" step 1 baseline. A cleanly unstaged volume mounts with no MMP wait and no error flag.
@@ -278,7 +273,7 @@ There is no way back to the old root once the apply has destroyed it. Every step
 - The clone check refuses (a missing clone source, or a build changed the template's name): it fails before the
   destroy, `check_clone_source` exits 1, no plan file is applied and the lock is released. Stop and read the lock.
   The nodes stay cordoned. Uncordon only with **Ben OK**, and only if a fresh read of the `before.txt` rows equals
-  `before.txt` and the VM is still the old root (its `virtio0` as in `before.txt`); else no uncordon.
+  `before.txt` and the VM is still the old root (its `virtio0` as in `before-vm.txt`); else no uncordon.
   `main` is now ahead of the real state. The fix is a new terraform PR that changes `generation` again; a PR that
   changes only other files is `REFUSED`. If a build changed the template's name, that is not enough: the plan still
   takes the old name from `main`'s manifest. Bring that case to Ben (terraform `docs/storage-safe-maintenance.md`,

@@ -31,6 +31,10 @@ entries:
       redirect_uris:
         - matching_mode: strict
           url: "https://geometrikks.internal.starktastic.net/api/v1/auth/oidc/callback"
+      # Authentik leaves an unset list empty, and an empty list refuses every sign-in.
+      grant_types:
+        - authorization_code
+        - refresh_token
       sub_mode: hashed_user_id
       issuer_mode: per_provider
       access_code_validity: minutes=1

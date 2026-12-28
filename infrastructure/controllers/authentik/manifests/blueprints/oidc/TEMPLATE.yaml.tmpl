@@ -31,6 +31,10 @@ entries:
       redirect_uris:
         - matching_mode: strict
           url: __REDIRECT_URI__
+      # Authentik leaves an unset list empty, and an empty list refuses every sign-in.
+      grant_types:
+        - authorization_code
+        - refresh_token
       sub_mode: hashed_user_id
       issuer_mode: per_provider
       access_code_validity: minutes=1

@@ -452,6 +452,10 @@ for alert, series, at, expected in [
      [(f'{{__name__="storage_pending_delete",{S},id="old",since="1"}}', 1)]),
     ("StorageHoldCreate", [(f"storage_hold_create{{{S}}}", "1x30")], "30m",
      [(f'{{__name__="storage_hold_create",{S}}}', 1)]),
+    # Hold fence: the tag set fires; 0, the steady state with automatic fencing on, stays quiet.
+    ("StorageHoldFence", [(f"storage_hold_fence{{{S}}}", "1x30")], "30m",
+     [(f'{{__name__="storage_hold_fence",{S}}}', 1)]),
+    ("StorageHoldFence", [(f"storage_hold_fence{{{S}}}", "0x30")], "30m", []),
     ("StorageWorkerFenced", [(f'storage_fence_active{{{S},node="worker-01"}}', "1x30")], "30m",
      [(f'{{__name__="storage_fence_active",{S},node="worker-01"}}', 1)]),
     ("StorageFenceFailed", [(f"storage_fence_failures_total{{{S}}}", "0+1x30")], "30m",

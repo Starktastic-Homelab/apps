@@ -44,7 +44,8 @@ an automatic ledger mirror).
      entry. Lab B9 recorded `fenced:<node>:<bootID>` this way.
    - Record every node with the out-of-service taint: `[K]`
      `get nodes -o jsonpath='{range .items[*]}{.metadata.name} {.spec.taints}{"\n"}{end}'` `(not rehearsed)`.
-   - Record whether the live VG already carries `hold_fence`. While automatic fencing is held, it does.
+   - Record whether the live VG already carries `hold_fence`. With automatic fencing on it does not, unless a planned
+     replace is running.
    - If it does not: `[S]` `vgchange --devices /dev/disk/by-id/virtio-retained --addtag hold_fence retained`.
      **Ben OK.** `(not rehearsed)`
 2. **Shut down the storage VM and put the restored `.raw` in place.**
@@ -112,8 +113,8 @@ an automatic ledger mirror).
 6. **Clear `hold_create`, put `hold_fence` back, release.**
    - `[S]` `vgchange --devices /dev/disk/by-id/virtio-retained --deltag hold_create retained`. **Ben OK.**
      `(not rehearsed)`; lab B5 and B9 cleared it the same way, unscoped.
-   - Put `hold_fence` back to the state recorded in step 1. While automatic fencing is held (Ben, 2026-11-21), it
-     stays set: change nothing. Only if step 1 recorded no `hold_fence`, delete it with `--deltag hold_fence`.
+   - Put `hold_fence` back to the state recorded in step 1. If step 1 recorded no `hold_fence` (the normal case with
+     automatic fencing on), delete it with `--deltag hold_fence`. If it recorded one, change nothing.
    - The same dispatch as in step 5, **Ben OK**. Expected: green, `failed=0`, and the lock still held by this
      runbook's owner (the same `[R]` read).
    - Release the lock: `[R]` `sh /var/lib/homelab-maintenance/bin/lock.sh release storage-restore

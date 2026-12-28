@@ -27,7 +27,10 @@ Otherwise the identity and staged checks skip every volume but one and still pri
 ## Before you start
 
 - **Ben OK** for the slot, the shutdown and every start below.
-- `hold_fence` is set on `retained`, so this reboot does not test the cold-boot fence rule (F18).
+- Automatic fencing is on and this reboot takes no hold: `retained` has no `hold_fence` tag, and the cold-boot
+  fence rule (F18) keeps the boot from fencing ("After boot" step 2). A `hold_fence` tag found in the gate is a
+  planned replace that has not ended: abort, and finish it first (`storage-vm-fencing.md` "Planned replace: hold
+  the fencer").
 - No deny syncWindow of its own: no writer is scaled by hand, every app stops with its worker, and Argo starts them
   again after boot. Any deny syncWindow already in place stays as it is. Not during a cutover (the freeze rule;
   `storage-vm-cutover.md`), so no cutover's "Hold" window is open.
@@ -89,7 +92,7 @@ Read-only, at T-30 min (`f2rows.py gate`, saved as `pre.txt`, plus the `rows-pre
      `system-node-critical` (F2: yes). Flag anything else;
    - `[S]` the storage identity (the `ident` row of `evidence/3.7/rows-base.json`): `lvs` and
      `vgs --devices /dev/disk/by-id/virtio-<vg> --readonly` names, UUIDs and tags of both VGs (`retained` has
-     `hold_fence` and no `fenced:` tag), the target ACLs from configfs
+     no `hold_fence` and no `fenced:` tag), the target ACLs from configfs
      (`find /sys/kernel/config/target/iscsi -maxdepth 4 -path "*/acls/*" -type d`; not `targetcli ls`, which may save
      the live config on exit), each retained FS UUID (`blkid`), `systemctl show rtslib-fb-targetctl storage-fencer`,
      `nft list set inet filter fenced` (empty) and `storage-boot-check.prom`;
@@ -190,12 +193,16 @@ from the hand rows `rows-post2.json` (qmstart warnings, canary journal) and `row
      `storage-backup` run removes it.
 
    Expected (F2): `rtslib-fb-targetctl` and `storage-fencer` active 5 s after boot, `NRestarts` 0, before the first
-   `storage.yml` run; identity identical; `retained` has `hold_fence` and no `fenced:` tag; the `fenced` set is empty.
-2. **The fencer.** With `hold_fence` set it refuses every fence. PASS: no fence decision, no `fenced:` tag and an empty
-   `fenced` set, whatever reason it logs (`not-ready-too-short`, `watch-too-short`, `foreign-va`, `no-peer` or
-   `hold_fence`). Until k3s answers it logs "No route to host" to the API: expected. F18's NotReady-from-watch-start
-   rule applies too. A `fenced:` tag after the boot is a stop: see `storage-vm-fencing.md` "Unfence after a host cold
-   boot".
+   `storage.yml` run; identity identical; no `fenced:` tag; the `fenced` set is empty. F2 and Task 5.10 ran with
+   `hold_fence` set; now `retained` has no hold tag before and after.
+2. **The fencer (F18).** No hold is set, so only the watch-start rule keeps this boot from fencing: the fencer
+   counts a worker's NotReady from its own first API read, not from before the shutdown. PASS: `[S]`
+   `journalctl -b -u storage-fencer -o cat --no-pager | grep -c "^fence "` prints `0` `(not rehearsed)`, no
+   `fenced:` tag and an empty `fenced` set. While the workers boot it may log a waiting reason (`watch-too-short`,
+   `not-ready-too-short`). Until k3s answers it logs "No route to host" to the API: expected.
+   **Any fence during the boot is F18 failing, and a stop.** Put the hold back, **Ben OK**: `[S]`
+   `vgchange --devices /dev/disk/by-id/virtio-retained --addtag hold_fence retained` (it only blocks new fences).
+   Then `storage-vm-fencing.md` "Unfence after a host cold boot" for the fenced worker. Bring it to Ben.
 3. **The shutdown path of each retained volume** (Task 1.2). `N` is each worker's democratic-csi VA count in
    `pre.txt`:
    - on each worker, previous boot, with no `tail`:

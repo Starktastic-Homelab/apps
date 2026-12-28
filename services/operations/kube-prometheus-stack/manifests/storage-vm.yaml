@@ -130,6 +130,18 @@ spec:
             description:
               'A failed deploy, terraform or storage run keeps the lock (D31), and every storage run skips until it is
               released. Read that run''s log first. See docs/runbooks/storage-vm-cutover.md, "Stale lock".'
+        # Nothing upgrades the running storage VM; it gets updates only by a rebuild (Ben, 2026-12-27). No absent() leg:
+        # the same task writes StorageDatasetLow's gauges, and that alert has one.
+        - alert: StorageImageOld
+          expr: time() - storage_image_built_timestamp_seconds{job="storage-vm"} > 180 * 86400
+          for: 15m
+          labels:
+            severity: info
+          annotations:
+            summary: "The storage VM's image is over 6 months old"
+            description:
+              'The storage VM gets OS updates only by a rebuild on a new image, and its image was built over 180 days
+              ago. Plan a storage day. See docs/runbooks/storage-vm-rebuild.md, "When a rebuild is due".'
         - alert: StoragePendingDelete
           expr: storage_pending_delete{job="storage-vm"} > 0
           for: 15m

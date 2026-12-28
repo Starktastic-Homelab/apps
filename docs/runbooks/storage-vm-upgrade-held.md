@@ -9,6 +9,9 @@ Where commands run:
 - `[P]`: root on pve. `[K]`: `k3s kubectl` on the master. `[R]`: root on VM300, the runner. `[W]`: the workstation
   (`gh`).
 
+**Use this only when no good image can be built.** The normal way to update the storage VM is a rebuild
+(`storage-vm-rebuild.md`, "When a rebuild is due").
+
 ## Before you start
 
 - **Ben OK** for the window, the drain, the upgrade and the reboot. Upgrades are deliberate; nothing runs them on a

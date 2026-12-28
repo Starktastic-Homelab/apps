@@ -413,7 +413,7 @@ html:root {
 
   /* Apps: Find & Keep takes the last column for both rows; Home spans two columns under Convert and Documents */
   #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#excalidash) { grid-column: 1; grid-row: 1; }
-  #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#convertx) { grid-column: 2; grid-row: 1; }
+  #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#transmute) { grid-column: 2; grid-row: 1; }
   #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#paperless-ngx) { grid-column: 3; grid-row: 1; }
   #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#searxng) { grid-column: 4; grid-row: 1 / span 2; }
   #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#pairdrop) { grid-column: 1; grid-row: 2; }

@@ -823,14 +823,12 @@ tiles:
     override:
       household:
         description: Paste & share text
-  convertx:
-    name: ConvertX
+  transmute:
+    name: Transmute
     audience: household
-    source: services/operations/convertx
-    # With ALLOW_UNAUTHENTICATED a request for / makes an anonymous user and inserts a jobs row (v0.20.0,
-    # src/pages/root.tsx), so the status dot wrote one on every poll. /healthcheck only answers.
-    monitorPath: /healthcheck
-    icon: convertx.png
+    source: services/operations/transmute
+    monitorPath: /api/health/live
+    icon: sh-transmute.png
     description: File format converter
   # ---- Apps extras (spec §8 step 2) ---------------------------------------------------------------------------
   # Widgets on keys admin already holds, or on endpoints that take none. As with Media and Pipeline, only the
@@ -2725,7 +2723,7 @@ pages:
             style: row
             columns: 4
             items:
-              - convertx
+              - transmute
               - stirling-pdf
               - metube
               - cyberchef
@@ -2864,7 +2862,7 @@ pages:
               - bytestash
           - name: Convert
             items:
-              - convertx
+              - transmute
               - stirling-pdf
               - metube
               - cyberchef

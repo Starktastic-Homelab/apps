@@ -905,7 +905,7 @@ data:
 
       /* Apps: Find & Keep takes the last column for both rows; Home spans two columns under Convert and Documents */
       #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#excalidash) { grid-column: 1; grid-row: 1; }
-      #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#convertx) { grid-column: 2; grid-row: 1; }
+      #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#transmute) { grid-column: 2; grid-row: 1; }
       #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#paperless-ngx) { grid-column: 3; grid-row: 1; }
       #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#searxng) { grid-column: 4; grid-row: 1 / span 2; }
       #inner_wrapper:has(#Apps-tab[aria-selected="true"]) #layout-groups > .services-group:has(#pairdrop) { grid-column: 1; grid-row: 2; }
@@ -2337,14 +2337,14 @@ data:
           namespace: operations
           app: bytestash
     - Convert:
-      - ConvertX:
-          id: convertx
-          icon: convertx.png
+      - Transmute:
+          id: transmute
+          icon: sh-transmute.png
           description: File format converter
-          href: https://convertx.starktastic.net
-          siteMonitor: http://convertx.operations:3000/healthcheck
+          href: https://transmute.starktastic.net
+          siteMonitor: http://transmute.operations:3313/api/health/live
           namespace: operations
-          app: convertx
+          app: transmute
       - Stirling PDF:
           id: stirling-pdf
           icon: stirling-pdf.png

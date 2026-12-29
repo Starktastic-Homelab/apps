@@ -119,7 +119,8 @@ workers NotReady).
 With automatic fencing on, the person who merges a planned replace of a k3s VM or of the storage VM adds `hold_fence`
 first and removes it last (Ben, 2026-12-10). During a replace a worker can be NotReady for longer than 5 minutes
 while its peer is Ready, and that is what the fencer acts on. No code checks this rule: a packer manifest PR passes
-terraform's `Apply gate` with no label. A planned reboot takes no hold (`pve-planned-reboot.md`).
+terraform's `Apply gate` with no label. A planned reboot takes no hold (`pve-planned-reboot.md`), and neither does a joint
+rebuild of the storage VM and the k3s VMs (Ben, 2026-12-29; `storage-vm-rebuild.md` "Together with the k3s VMs").
 
 1. Before the replace PR is merged: `[S]` `storage-fencer status`. Expected: exit 0 and `"fenced": {}`. A `fenced:`
    tag is a stop: a leftover tag would cut a rebuilt worker of the same name off again, even under the hold.

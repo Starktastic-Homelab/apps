@@ -2,7 +2,8 @@
 
 A deliberate rebuild of the storage VM from its packer template (ADR 0017, Storage VM "A deliberate rebuild is its
 own PR" and Disposable). The data disks are owned by a placeholder VMID, so they survive. The rebuild is one
-terraform PR on the storage root alone (until 2026-12-27 a lift and restore pair). It may follow a k3s rebuild on the same night, once the new cluster is
+terraform PR on the storage root alone (until 2026-12-27 a lift and restore pair), or part of a joint rebuild:
+"Together with the k3s VMs". It may follow a k3s rebuild on the same night, once the new cluster is
 healthy, or run on its own on the template that terraform `main`'s manifest names. Gate F1 (migration plan Task 3.7)
 ran the first form of this runbook on 2026-11-25 (terraform#252 and #253, F1 PASS) with one writer scaled to 0. This
 form drains the nodes instead. It ran on 2026-12-27 with one-off scripts (24 min of storage outage); `storage-day.py`
@@ -109,7 +110,7 @@ every writer, until the step 4 gate holds.
 
 ## Rebuild PR
 
-One terraform PR on the storage root, never in one PR with the k3s root. It changes `generation`, and the PR's plan job
+One terraform PR on the storage root alone (for both roots: "Together with the k3s VMs"). It changes `generation`, and the PR's plan job
 lifts `prevent_destroy` for that one plan `(not rehearsed: no lifted plan was applied yet)`. `prevent_destroy = true`
 stays on `main` and is never edited by hand (terraform `docs/storage-safe-maintenance.md`, "Storage VM rebuild: the lift
 at plan time"). At apply time the delete guard refuses to delete the storage VM unless its data disks stay, every node is
@@ -238,6 +239,54 @@ There is no way back to the old root once the apply has destroyed it. Every step
    `prevent_destroy = true` (a read; no second PR).
 7. No `known_hosts` refresh: ansible runs with `StrictHostKeyChecking=no` (ansible `group_vars/all/vars.yml`).
 
+## Together with the k3s VMs
+
+`(not rehearsed)` All four VMs in one outage, about 45 minutes (an estimate). No drain by hand, no `hold_fence`, no
+uncordon: terraform `docs/storage-safe-maintenance.md` "Joint rebuild" and the ansible deploy do it. The two separate
+rebuilds stay, and are the way back.
+
+1. **Before**, on top of "Before you start". Of that list these do not apply: the `hold_fence` line, the `:05` to `:40`
+   window, the planning after the manifest PR merged, and "No volume is staged". **Do not drain by hand**: the run
+   uncordons only the nodes that it cordoned itself, so after a stop the house would stay down.
+   - the last `storage.yml` run is green, and no open or just merged change of `retained-volumes.json`: a volume that the
+     disks do not have yet stops the deploy with `new-root-create`;
+   - `[D]` `read > before.txt` and `read --disks > before-disks.txt`, both exit 0, and `before-vm.txt` as in "Rebuild PR"
+     step 4. A record: nothing waits for the compare, but the ways out below need these files.
+2. **The PR.** On the open `packer-build-<run>` PR of the build, add one commit: `generation` + 1 in
+   `storage/terraform.tfvars`, and no other line. The plan comment must show both roots: every k3s VM replaced, and
+   `LIFTED:` and `NOTICE: this plan deletes the storage VM` for the storage VM, with the disk blocks as in "Rebuild PR"
+   step 3. The provider gate of its step 2 holds too. No `REFUSED:`, every check green.
+3. **Merge. Ben OK**: label `apply-approved` last, then the squash of "Rebuild PR" step 6. This starts the outage, and
+   everything after it runs by itself.
+4. **Watch.** terraform `apply.yml`, step `Rebuild the storage VM and the cluster`: drain, `Waiting for the drain`,
+   storage, k3s. Then ansible `deploy.yml`: `Prepare a new storage VM before any app starts` must run, not be skipped,
+   and only then `Bootstrap the cluster`. If it was skipped, the storage VM did not answer (a warning in the step before
+   it): the apps wait and the data is safe; dispatch `storage.yml`, **Ben OK**.
+5. **After.** The deploy is green and every app is `Synced Healthy`. `[W]` refresh the kubeconfig ("Before you start"). `[D]`
+   `gate` prints `PASS`. `[D]` `read > after.txt`, and compare it with `before.txt` for the record: a difference in a UUID, a
+   tag or a filesystem UUID goes to Ben. `[P]` the `startup` line as in "After the rebuild" step 2.
+
+Where it can stop. "Held" is the maintenance lock: nothing else runs, and a release needs **Ben OK** (ansible
+`docs/maintenance-lock-release.md` 3.11 and 3.6).
+
+| Stop | State | Way out |
+| --- | --- | --- |
+| Refused before the drain | House up, lock free | Fix; a new PR if a plan was wrong or stale |
+| A volume still attached after 10 min | Nothing replaced, nodes uncordoned, lock free | Find the volume, then re-run the failed job |
+| The storage apply failed, VM 101 still in the state | House down, old cluster cordoned, lock held in `applying` | Release, then a new PR with `generation` + 1 again: it is a joint rebuild once more |
+| The storage apply failed, VM 101 gone from Proxmox and the state | The same | Release, then a PR that puts the old `k3s` entry back in `packer-manifest.json`: it creates the storage VM alone (terraform `docs/storage-safe-maintenance.md`, "Merged, but not rebuilt"). Then "After the rebuild" |
+| Storage VM new, no k3s VM replaced | The same, lock held in `applying-k3s` | Release, then "After the rebuild" from step 1: the house comes back on the old cluster |
+| Storage VM new, k3s half replaced | No cluster, lock held in `applying-k3s` | A new PR for the k3s root alone; its deploy prepares the storage VM |
+| The storage run in the deploy failed | New cluster without apps, no volume exported, lock held | Read the refusal, fix, release, re-run that deploy |
+
+- While the storage VM is new and the k3s VMs are not, **merge nothing in terraform**: `main` already names the new image,
+  so every next plan replaces the k3s VMs. The two PRs of the rows above are the exception.
+- A warning about the startup order in the deploy: step 5 checks that line.
+- Never re-run an older `deploy.yml` run: it carries an old list of nodes to uncordon.
+- `new-root-create`: a volume of the inventory is not on the disks. Was it added after the last green storage run? Then it
+  is really new: `storage-vm-bootstrap.md` "A refused create on a new root". Otherwise the disk is wrong or old: stop and
+  bring it to Ben (`storage-vm-restore.md`).
+
 ## VM down
 
 `StorageVMDown` fires when `up{job="storage-vm"}` has been 0 for its `for:` time.
@@ -290,7 +339,7 @@ There is no way back to the old root once the apply has destroyed it. Every step
   - the cluster does not answer, a node is not `Ready`, or volumes hang on the workers behind a dead storage VM: shut the
     three k3s VMs down on pve, `[P]` `qm shutdown <vmid>`, and `qm stop <vmid>` for one that hangs. **Ben OK.**
     `(not rehearsed)` The PR must be planned and green before that, and nothing is pushed after it: with the VMs off the
-    k3s root plans to start them, and the PR is refused for changing both roots. After the apply start the master alone
+    k3s root plans to start them, and the PR is refused for that mix of both roots. After the apply start the master alone
     (`storage.yml` skips until k3s answers there) and the workers only after the export gate: they may come back
     uncordoned. If k3s does not come up on the master, stop and bring it to Ben.
   - `Proxmox lists no k3s VM`: they were destroyed, or the token cannot read them. Stop and bring it to Ben.

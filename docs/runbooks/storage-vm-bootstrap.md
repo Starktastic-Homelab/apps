@@ -126,6 +126,22 @@ This check proves that for the real `vgcreate`.
 4. The lock is free afterwards (`MaintenanceLockStale` quiet). A failed run keeps the lock (D31): read its log, then
    release it as in ansible `docs/maintenance-lock-release.md`, with Ben's OK.
 
+## A refused create on a new root
+
+`(not rehearsed)` The refusal `new-root-create` means: this root never had a good run, the disks already hold known
+volumes, and the inventory asks for one that they do not have. After a rebuild that points at a wrong or old disk, so
+it stops. It is a false alarm in two cases only: the first bootstrap failed after it had created some volumes, or the
+volume was added to the inventory after the last green run.
+
+1. Prove the case: `[S]` `lvs --devices /dev/disk/by-id/virtio-retained --readonly -o lv_name,lv_size retained` lists every
+   volume that should exist, and the refused ids were never created. The same for `regen`. Any doubt is a stop.
+2. The lock is `FREE` (a failed deploy holds it: ansible `docs/maintenance-lock-release.md`).
+3. **Ben OK.** `[S]` tell the root that it had a good run:
+   `sed -i "s/^storage_last_reconcile_success_timestamp_seconds .*/storage_last_reconcile_success_timestamp_seconds 1/" /var/lib/prometheus/node-exporter/storage-reconcile.prom`
+   Read it back: the line ends in ` 1`. No such line or file: stop, because no run got as far as the refusal.
+4. **Ben OK.** Dispatch `storage.yml` and wait for green before anything else. In a joint rebuild the deploy comes after
+   it: with the gauge set, the deploy no longer prepares the storage VM itself.
+
 ## Undo
 
 Only while both VGs hold no LV. **Ben OK.** `(not rehearsed)`:

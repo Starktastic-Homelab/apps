@@ -73,8 +73,19 @@ democratic-csi.
     with no `infrastructure-changed` dispatch.
 - **A deliberate rebuild is its own PR.** It bumps `generation`; the PR's plan job lifts `prevent_destroy` for that one
   plan, and `main` keeps it (Ben, 2026-12-27; before that a lift and restore PR pair). At apply time a guard refuses to
-  delete the VM unless the cluster is drained. It never shares a PR with the k3s root. It may run on the night of a k3s rebuild, after the new
-  cluster is healthy.
+  delete the VM unless the cluster is drained. It may run on the night of a k3s rebuild, after the new
+  cluster is healthy. It shares a PR with the k3s root in one case only, the joint rebuild.
+- **The joint rebuild** (Ben, 2026-12-29; no real run yet) replaces the storage VM and every k3s VM in one outage: one PR,
+  one terraform run under one lock, storage first, and then the deploy prepares the new storage VM before any app starts.
+  Three rules differ from the two separate rebuilds, and only there:
+  - One PR changes both roots. terraform refuses every other mix.
+  - Machine checks replace the person who reads the identity compare (D10). A new storage VM exports nothing until
+    `storage.yml` has passed: the same two data disks, both volume groups, every volume of the on-disk ledger present and
+    none smaller. A volume that would be created new on such a root is refused (`new-root-create`). The compare is still
+    saved, as a record. It would also show a volume that was re-made during the rebuild; the checks do not. Neither
+    notices an older copy of a whole disk.
+  - No `hold_fence` by hand. No volume is attached when the storage VM goes, and a new cluster has none until the storage
+    run is done.
   - The template pin comes from the storage entry of `packer-manifest.json`, selected by `builds[].name`.
   - Packer pushes are held while that PR is open, because every build replaces the template at its fixed VMID
     (`packer build -force`). The branch is updated onto `main` just before merging, which makes a new plan to read.
@@ -184,7 +195,8 @@ democratic-csi.
   (120 s): every mounted filesystem would go read-only and need a pod restart, and the remount leaves the ext4 error
   flag set. So a rebuild runs only with no volume staged: every node is cordoned, both workers are drained, and the
   rebuild PR merges only when the storage VM has zero iSCSI sessions and no node-manual VolumeAttachment exists. It
-  may follow a fleet rebuild on the same night, never in the same PR. No node is uncordoned until `storage.yml`
+  may follow a fleet rebuild on the same night, or run together with it (Storage VM, "The joint rebuild"). In a rebuild
+  on its own no node is uncordoned until `storage.yml`
   re-exported every target and the identity compare passed; after 30 min without that, the work stops for a
   decision. There is no way back to the old root: the build replaced the old template and the destroy removed the
   old root disk. Raising `replacement_timeout` would not cover it. When a flagged filesystem gets an offline `e2fsck`
@@ -701,7 +713,8 @@ its journal line. apps alerts on:
 
 **Planned events: a reboot needs nothing, a replace holds the fencer.**
 
-- A planned replace of a k3s VM or of the storage VM needs one step: the person who merges it adds `hold_fence`
+- The joint rebuild (Storage VM) needs nothing by hand.
+- Any other planned replace of a k3s VM or of the storage VM needs one step: the person who merges it adds `hold_fence`
   first and removes it last (Ben, 2026-12-10; `docs/runbooks/storage-vm-fencing.md`, "Planned replace: hold the
   fencer"). No code checks it; `StorageHoldFence` catches a hold that was forgotten.
 - A normal reboot comes back well within 5 minutes. A worker that is fenced and rebooted afterwards is unfenced on its

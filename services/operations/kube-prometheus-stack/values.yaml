@@ -401,6 +401,10 @@ grafana:
   grafana.ini:
     server:
       root_url: https://grafana.internal.starktastic.net # source: globals.yaml → global.domains.internal
+    # Off the admin gate (ADR 0014 amendment): no local login form. API basic auth stays on, because the dashboard and
+    # datasource sidecars reload through /api/admin/provisioning/* with the admin user.
+    auth:
+      disable_login_form: true
     auth.anonymous:
       enabled: false
     auth.generic_oauth:

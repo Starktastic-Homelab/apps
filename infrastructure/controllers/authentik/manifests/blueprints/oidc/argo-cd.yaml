@@ -95,3 +95,18 @@ entries:
     attrs:
       enabled: true
       negate: false
+
+  # homelab-browser (headless browser on homelab-ws) gets role:readonly, ArgoCD policy.default.
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf application
+      group: !Find [authentik_core.group, [name, homelab-browser]]
+      order: 2
+    state: present
+    # New binding, so no "binding exists" condition; the group comes from app-access.yaml, and until it exists this
+    # entry is skipped and applies on a later run.
+    conditions:
+      - !Find [authentik_core.group, [name, homelab-browser]]
+    attrs:
+      enabled: true
+      negate: false

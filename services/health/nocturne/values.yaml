@@ -196,7 +196,7 @@ controllers:
       main:
         image:
           repository: ghcr.io/nightscout/nocturne/nocturne-web
-          tag: 0.4.1@sha256:d14b2beea46782d2a608377877d08bc81a0ffaa490d3080b103320fe95231588
+          tag: 0.5.0@sha256:b84a05d458630c7a8e5e7ae04441fd250247798a495e7cf5b5ed8c9b608eb6a6
         env:
           NODE_ENV: production
           PORT: "5173"

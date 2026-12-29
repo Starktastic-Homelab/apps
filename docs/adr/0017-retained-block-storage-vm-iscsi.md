@@ -75,6 +75,14 @@ democratic-csi.
   plan, and `main` keeps it (Ben, 2026-12-27; before that a lift and restore PR pair). At apply time a guard refuses to
   delete the VM unless the cluster is drained. It may run on the night of a k3s rebuild, after the new
   cluster is healthy. It shares a PR with the k3s root in one case only, the joint rebuild.
+  - The template pin comes from the storage entry of `packer-manifest.json`, selected by `builds[].name`.
+  - Packer pushes are held while that PR is open, because every build replaces the template at its fixed VMID
+    (`packer build -force`). The branch is updated onto `main` just before merging, which makes a new plan to read.
+  - When the night starts with a fresh build, that build has already replaced the template. The rebuild PR is
+    planned and labelled only after the build's manifest PR merged. Packer's storage job boots the new template once
+    and checks it, and a red job keeps the old entry in the manifest.
+  - `apply.yml` checks through the Proxmox API that the clone source exists, so a missing template fails before the
+    destroy.
 - **The joint rebuild** (Ben, 2026-12-29; no real run yet) replaces the storage VM and every k3s VM in one outage: one PR,
   one terraform run under one lock, storage first, and then the deploy prepares the new storage VM before any app starts.
   Three rules differ from the two separate rebuilds, and only there:
@@ -86,14 +94,6 @@ democratic-csi.
     notices an older copy of a whole disk.
   - No `hold_fence` by hand. No volume is attached when the storage VM goes, and a new cluster has none until the storage
     run is done.
-  - The template pin comes from the storage entry of `packer-manifest.json`, selected by `builds[].name`.
-  - Packer pushes are held while that PR is open, because every build replaces the template at its fixed VMID
-    (`packer build -force`). The branch is updated onto `main` just before merging, which makes a new plan to read.
-  - When the night starts with a fresh build, that build has already replaced the template. The rebuild PR is
-    planned and labelled only after the build's manifest PR merged. Packer's storage job boots the new template once
-    and checks it, and a red job keeps the old entry in the manifest.
-  - `apply.yml` checks through the Proxmox API that the clone source exists, so a missing template fails before the
-    destroy.
 - **OS updates come only from such a rebuild** (Ben, 2026-12-27): nothing upgrades the running VM. `StorageImageOld` fires
   when the image is 180 days old. An upgrade in place needs the same drain and reboot, and was never rehearsed.
 - It is tagged `storage`, never `k3s`. It is not in the Proxmox CSI resource pool.

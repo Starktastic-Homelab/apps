@@ -245,10 +245,13 @@ There is no way back to the old root once the apply has destroyed it. Every step
 uncordon: terraform `docs/storage-safe-maintenance.md` "Joint rebuild" and the ansible deploy do it. The two separate
 rebuilds stay, and are the way back.
 
-1. **Before**, on top of "Before you start" (its `hold_fence` line and its `:05` to `:40` window do not apply):
+1. **Before**, on top of "Before you start". Of that list these do not apply: the `hold_fence` line, the `:05` to `:40`
+   window, the planning after the manifest PR merged, and "No volume is staged". **Do not drain by hand**: the run
+   uncordons only the nodes that it cordoned itself, so after a stop the house would stay down.
    - the last `storage.yml` run is green, and no open or just merged change of `retained-volumes.json`: a volume that the
      disks do not have yet stops the deploy with `new-root-create`;
-   - `[D]` `read > before.txt`, exit 0. A record: nothing waits for its compare.
+   - `[D]` `read > before.txt` and `read --disks > before-disks.txt`, both exit 0, and `before-vm.txt` as in "Rebuild PR"
+     step 4. A record: nothing waits for the compare, but the ways out below need these files.
 2. **The PR.** On the open `packer-build-<run>` PR of the build, add one commit: `generation` + 1 in
    `storage/terraform.tfvars`, and no other line. The plan comment must show both roots: every k3s VM replaced, and
    `LIFTED:` and `NOTICE: this plan deletes the storage VM` for the storage VM, with the disk blocks as in "Rebuild PR"
@@ -270,13 +273,15 @@ Where it can stop. "Held" is the maintenance lock: nothing else runs, and a rele
 | --- | --- | --- |
 | Refused before the drain | House up, lock free | Fix; a new PR if a plan was wrong or stale |
 | A volume still attached after 10 min | Nothing replaced, nodes uncordoned, lock free | Find the volume, then re-run the failed job |
-| The storage apply failed | House down, old cluster cordoned, lock held in `applying` | "Undo", the row of a failed apply |
+| The storage apply failed, VM 101 still in the state | House down, old cluster cordoned, lock held in `applying` | Release, then a new PR with `generation` + 1 again: it is a joint rebuild once more |
+| The storage apply failed, VM 101 gone from Proxmox and the state | The same | Release, then a PR that puts the old `k3s` entry back in `packer-manifest.json`: it creates the storage VM alone (terraform `docs/storage-safe-maintenance.md`, "Merged, but not rebuilt"). Then "After the rebuild" |
 | Storage VM new, no k3s VM replaced | The same, lock held in `applying-k3s` | Release, then "After the rebuild" from step 1: the house comes back on the old cluster |
 | Storage VM new, k3s half replaced | No cluster, lock held in `applying-k3s` | A new PR for the k3s root alone; its deploy prepares the storage VM |
 | The storage run in the deploy failed | New cluster without apps, no volume exported, lock held | Read the refusal, fix, release, re-run that deploy |
 
 - While the storage VM is new and the k3s VMs are not, **merge nothing in terraform**: `main` already names the new image,
-  so every next plan replaces the k3s VMs.
+  so every next plan replaces the k3s VMs. The two PRs of the rows above are the exception.
+- A warning about the startup order in the deploy: step 5 checks that line.
 - Never re-run an older `deploy.yml` run: it carries an old list of nodes to uncordon.
 - `new-root-create`: a volume of the inventory is not on the disks. Was it added after the last green storage run? Then it
   is really new: `storage-vm-bootstrap.md` "A refused create on a new root". Otherwise the disk is wrong or old: stop and

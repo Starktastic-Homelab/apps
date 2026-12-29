@@ -13,7 +13,7 @@ controllers:
       main:
         image:
           repository: ghcr.io/nightscout/nocturne/nocturne-api
-          tag: 0.4.1@sha256:2515f1c6765a30a11d26b189d2095839a019ecdd5072e1b367b319226fe08bac
+          tag: 0.5.0@sha256:e4223ba96c1c2ff1b5afb6c31a761b12308f27af30e43ad578804aa4d3f58430
         env:
           ASPNETCORE_ENVIRONMENT: Production
           ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"

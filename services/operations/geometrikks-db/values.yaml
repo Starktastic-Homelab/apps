@@ -5,7 +5,7 @@ controllers:
       main:
         image:
           repository: timescale/timescaledb-ha
-          tag: pg18.7-ts2.32.3@sha256:cc6bd9c12357c7434219f0be607d7731fe19a68e529d1d97ac58077505ab1067
+          tag: pg18.7-ts2.32.3@sha256:54edf909dfed6ce57372abf69ed299ffeb35053850ca21ef58ec99b232acd4c3
         # Upstream's compose: GeoMetrikks registers 37 background jobs whose refresh policies fire together, and
         # the default pool of 16 logs "out of background workers". max_worker_processes holds the pool, the
         # parallel workers and 3 internal processes.

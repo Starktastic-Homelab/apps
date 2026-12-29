@@ -38,7 +38,9 @@ The storage VM gets OS updates only by a rebuild on a new image (Ben, 2026-12-27
 - **Ben OK** for each merge and for each block of live steps: the drain, the two dispatches, the uncordon.
 - Maintenance lock `FREE` before the drain and before each merge. The apply's storage step takes it itself.
 - `[W]` `kubectl get nodes` answers with the nodes of today. After a k3s rebuild on the same night, first run ansible
-  `scripts/get-kubeconfig.sh`: the old file is for the old cluster.
+  `scripts/get-kubeconfig.sh`: the old file is for the old cluster. It stops on the master's new SSH host key: compare
+  `ssh-keyscan -t ed25519 <master ip>` with `/etc/ssh/ssh_host_ed25519_key.pub` read through `qm guest exec`, and only
+  if they are equal run `ssh-keygen -R <master ip>`.
 - `[D]` `read` and `gate` work: `read` ends with exit 0, `gate` prints `PASS`. This is the test of the script while the
   house still runs. No volume is due for deletion that day (`storage_pending_delete`): it would show in the compare.
 - Outside every backup window. The hourly `storage.yml` runs are not held: merge the rebuild PR after that hour's
@@ -54,9 +56,10 @@ The storage VM gets OS updates only by a rebuild on a new image (Ben, 2026-12-27
   replaces the template at its fixed VMID (ADR, "A deliberate rebuild is its own PR").
 - The template. Without a build, the rebuild runs on the template that `packer-manifest.json` on terraform `main`
   names (its `storage` entry): `[P]` `qm config 902 | grep -E "^(name|template):"` shows that name and `template: 1`.
-  On a night that starts with a fresh build, a scratch clone of the new template is boot-tested before the build's
-  manifest PR merges, and the rebuild PR is planned and labelled only after that manifest PR merged, so its plan and
-  its clone check name the new template.
+  The packer `build.yml` run that built this template has a green job `Packer build (storage)`: that job boots the
+  template once and checks it, and a red one leaves the old name in the manifest. On a night that starts with a fresh
+  build, the rebuild PR is planned and labelled only after the build's manifest PR merged, so its plan and its clone
+  check name the new template.
 - Nothing else merges in terraform between the rebuild PR and the end of the watch after the uncordon.
 - Not during a cutover: the freeze rule holds from a cutover's inventory PR to its reconciliation PR.
 - No volume is staged when the rebuild PR merges ("Writer drain").
@@ -186,8 +189,9 @@ There is no way back to the old root once the apply has destroyed it. Every step
 2. **Startup and onboot.** The recreate drops `startup` (lab: `onboot 1`, `cpuunits` null after the recreate).
    **Ben OK.** `[W]` `gh workflow run proxmox-guest-startup.yml -R Starktastic-Homelab/ansible --ref main`.
    The gate is the config, not the run's colour:
-   `[P]` `qm config <D1:storage_vmid> | grep -E "^(startup|onboot):"` reads `onboot: 1` and `startup: order=2,up=30`.
-   The line is missing after a red run: `[P]` `qm set <D1:storage_vmid> --startup order=2,up=30` (the role's own
+   `[P]` `qm config <D1:storage_vmid> | grep -E "^(startup|onboot|ciupgrade):"` reads `onboot: 1`,
+   `startup: order=2,up=30` and `ciupgrade: 0` (from the template: the first boot upgrades no package).
+   The `startup` line is missing after a red run: `[P]` `qm set <D1:storage_vmid> --startup order=2,up=30` (the role's own
    argv), **Ben OK**.
 3. **Reconfigure.** **Ben OK.** `[W]` `gh workflow run storage.yml -R Starktastic-Homelab/ansible --ref main`.
    If a scheduled run got there first, use that run (2026-11-25: GitHub's late cron did, at 12:30 UTC). A hand

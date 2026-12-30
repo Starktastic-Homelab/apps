@@ -4,7 +4,7 @@ controllers:
       main:
         image:
           repository: docker.io/matthuisman/samsung-tvplus-for-channels
-          tag: latest@sha256:1693a960e581e059e9f3baaa89d7962cf1c8928a45fcc477861521e60023f4b5
+          tag: latest@sha256:0b29d6e3353259a67fe0b6f07711b7bab3a2b0251b0638fce32d845a909ab9ac
         env:
           TZ: Asia/Jerusalem
           PORT: "8080"

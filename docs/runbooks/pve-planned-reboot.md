@@ -61,9 +61,11 @@ Read-only, at T-30 min (`f2rows.py gate`, saved as `pre.txt`, plus the `rows-pre
      (hourly, always due). Every other NEXT is after T0+15 min, `homelab-dispatch@storage-expiry.yml.timer`,
      `homelab-backup-*` and `zfs-trim-weekly.timer` included. For `homelab-dispatch@storage.yml.timer` its LAST run
      has finished (step 3);
-   - `pgrep -af '[r]estic|[v]zdump|[z]fs (send|recv)|[z]pool (scrub|trim)'` and `zpool status | grep -E 'scan:|trim'`:
-     nothing running. `-f` matches the full command line: without it pgrep sees only the name `zfs`, so a running
-     `zfs recv` never matches. The brackets keep a wrapper shell that carries the pattern from matching itself;
+   - `pgrep -af '[r]estic|[v]zdump|[z]fs (send|recv)|[z]pool (scrub|trim)' | grep -v '/usr/local/bin/[r]est-server '`
+     and `zpool status | grep -E 'scan:|trim'`: nothing running. The `grep -v` leaves out the rest-server daemon, which
+     always runs and has `restic` in its command line (its credentials path). `-f` matches the full command line:
+     without it pgrep sees only the name `zfs`, so a running `zfs recv` never matches. The brackets keep a wrapper
+     shell that carries the pattern from matching itself;
    - the last TrueNAS replication to `usbbk` is green;
    - `pve-backup` green (healthchecks.io).
    - TrueNAS: no scrub, resilver or SMART test running on VM 100's pools. Ben checks it in the TrueNAS UI; the helper

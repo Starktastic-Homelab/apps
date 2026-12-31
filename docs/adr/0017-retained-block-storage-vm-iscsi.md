@@ -83,8 +83,8 @@ democratic-csi.
     and checks it, and a red job keeps the old entry in the manifest.
   - `apply.yml` checks through the Proxmox API that the clone source exists, so a missing template fails before the
     destroy.
-- **The joint rebuild** (Ben, 2026-12-29; no real run yet) replaces the storage VM and every k3s VM in one outage: one PR,
-  one terraform run under one lock, storage first, and then the deploy prepares the new storage VM before any app starts.
+- **The joint rebuild** (Ben, 2026-12-29; first real run 2026-12-31, 29 min) replaces the storage VM and every k3s VM in one
+  outage: one PR, one terraform run under one lock, storage first, and then the deploy prepares the new storage VM before any app starts.
   Three rules differ from the two separate rebuilds, and only there:
   - One PR changes both roots. terraform refuses every other mix.
   - Machine checks replace the person who reads the identity compare (D10). A new storage VM exports nothing until

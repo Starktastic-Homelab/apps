@@ -6,8 +6,8 @@ terraform PR on the storage root alone (until 2026-12-27 a lift and restore pair
 "Together with the k3s VMs". It may follow a k3s rebuild on the same night, once the new cluster is
 healthy, or run on its own on the template that terraform `main`'s manifest names. Gate F1 (migration plan Task 3.7)
 ran the first form of this runbook on 2026-11-25 (terraform#252 and #253, F1 PASS) with one writer scaled to 0. This
-form drains the nodes instead. It ran on 2026-12-27 with one-off scripts (24 min of storage outage); `storage-day.py`
-replaces them, and its `drain` and `uncordon` are `(not rehearsed)`. Also here: what to do when the storage VM is down.
+form drains the nodes instead. It ran on 2026-12-27 with one-off scripts (24 min of storage outage) and on
+2026-12-29 with `storage-day.py`, which replaces them (22 min). Also here: what to do when the storage VM is down.
 
 Where commands run:
 - `[P]`: root on pve, `ssh pve` from the workstation `homelab-ws`.
@@ -111,8 +111,7 @@ every writer, until the step 4 gate holds.
 ## Rebuild PR
 
 One terraform PR on the storage root alone (for both roots: "Together with the k3s VMs"). It changes `generation`, and the PR's plan job
-lifts `prevent_destroy` for that one plan `(not rehearsed: no lifted plan was applied yet)`. `prevent_destroy = true`
-stays on `main` and is never edited by hand (terraform `docs/storage-safe-maintenance.md`, "Storage VM rebuild: the lift
+lifts `prevent_destroy` for that one plan. `prevent_destroy = true` stays on `main` and is never edited by hand (terraform `docs/storage-safe-maintenance.md`, "Storage VM rebuild: the lift
 at plan time"). At apply time the delete guard refuses to delete the storage VM unless its data disks stay, every node is
 cordoned and `Ready`, and no node-manual VolumeAttachment exists (same file, "Storage VM delete guard"). It does not
 count iSCSI sessions; the "Writer drain" gate does.
@@ -241,8 +240,10 @@ There is no way back to the old root once the apply has destroyed it. Every step
 
 ## Together with the k3s VMs
 
-`(not rehearsed)` All four VMs in one outage, about 45 minutes (an estimate). No drain by hand, no `hold_fence`, no
-uncordon: terraform `docs/storage-safe-maintenance.md` "Joint rebuild" and the ansible deploy do it. The two separate
+All four VMs in one outage. The first real run, on 2026-12-31 (terraform#300), took 29 minutes from the cordon to every app
+`Synced Healthy`, with no step by hand: volumes detached after 1 min, all VMs replaced after 5, deploy green after 14. It
+bumped `rebuild_nonce` on the images that already ran, so step 2 on a `packer-build-<run>` PR is `(not rehearsed)`, and
+neither is any stop below but the failed download. No drain by hand, no `hold_fence`, no uncordon: terraform `docs/storage-safe-maintenance.md` "Joint rebuild" and the ansible deploy do it. The two separate
 rebuilds stay, and are the way back.
 
 1. **Before**, on top of "Before you start". Of that list these do not apply: the `hold_fence` line, the `:05` to `:40`
@@ -271,7 +272,7 @@ Where it can stop. "Held" is the maintenance lock: nothing else runs, and a rele
 
 | Stop | State | Way out |
 | --- | --- | --- |
-| Refused before the drain | House up, lock free | Fix; a new PR if a plan was wrong or stale |
+| Refused before the drain | House up, lock free | Fix; a new PR if a plan was wrong or stale. A failed download (2026-12-30: HTTP 502 from `releases.hashicorp.com`): re-run the failed job, it uses the same saved plan |
 | A volume still attached after 10 min | Nothing replaced, nodes uncordoned, lock free | Find the volume, then re-run the failed job |
 | The storage apply failed, VM 101 still in the state | House down, old cluster cordoned, lock held in `applying` | Release, then a new PR with `generation` + 1 again: it is a joint rebuild once more |
 | The storage apply failed, VM 101 gone from Proxmox and the state | The same | Release, then a PR that puts the old `k3s` entry back in `packer-manifest.json`: it creates the storage VM alone (terraform `docs/storage-safe-maintenance.md`, "Merged, but not rebuilt"). Then "After the rebuild" |

@@ -87,9 +87,19 @@ protected; with the workers balanced it picked none. Evictions go on, with these
 - An evicted single-replica app is down while it stops and starts on the other worker. A PodDisruptionBudget on one
   replica would block the eviction and also node drains, so an app that must not be interrupted is excluded instead.
 
-## Second update 2026-12-22: dry run during the combined rebuild
+## Second update 2026-12-22: dry run during the combined rebuild (ended 2026-12-31)
 
 Evictions pause until the combined rebuild of the storage VM and the k3s VMs, and the host reboots that prove it, are
 done (Ben, 2026-12-22). Its checks compare pods and volume attachments before and after a step, and the descheduler
 does not read the maintenance lock. `values.yaml` is a dry-run Deployment again; the thresholds and the exclusion list
 of the update above stay. Until then the workers stay as uneven as the scheduler leaves them.
+
+## Update 2026-12-31: evictions on again
+
+The combined rebuild and its tests are done, and the first joint rebuild of all four VMs passed on 2026-12-31, so the
+reason for the pause is gone. `values.yaml` is the 05:15 CronJob again, with the thresholds, the cap of 15 and the
+exclusions of the 2026-12-22 update unchanged.
+
+Evictions were also on from 2026-12-27 to 2026-12-28 (#2121, paused again by #2129 for the last tests). Both real runs,
+one started by hand and the first one at 05:15, evicted 15 pods, left the excluded apps alone, and every app came back
+healthy.

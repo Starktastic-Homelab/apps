@@ -248,8 +248,12 @@ grafana:
   replicas: 1
   deploymentStrategy:
     type: Recreate
+  # Pinned apart from the chart so each Grafana version (forward-only DB migrations) gets its own Renovate PR and a
+  # fresh grafana DB backup first (docs/runbooks/grafana-storage.md). The chart's tag@digest form, read by helm-values.
   image:
-    sha: 202e5d5b3f8499e70ccac7991eea6d7da72d2790eb2e0597e7987acf724e7180
+    registry: docker.io
+    repository: grafana/grafana
+    tag: 13.4.1-distroless@sha256:f7c88e29d25c4fa73c4fdce494830fa7141a7ade75d1afcb03df277590eddf4c
   securityContext:
     fsGroup: null
   nodeSelector:

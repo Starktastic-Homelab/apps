@@ -29,6 +29,17 @@ data and keys without rekeying. A successful key-rewrap command alone does not
 prove that existing encrypted values can be decrypted. Keep the image and
 encryption configuration together when upgrading Grafana.
 
+The Grafana image is pinned in `values.yaml` (`grafana.image.tag`, version and
+digest) apart from the chart, so each Grafana version arrives as its own Renovate
+PR. Grafana's schema and unified-storage migrations run once at startup and only
+forward, so before merging one, run a fresh database backup
+(`kubectl -n databases create job --from=cronjob/pg-backup pg-backup-manual-<ts>`)
+and check that it finished. Going back means restoring the `grafana` database
+from that backup with Grafana stopped, then reverting the pin; an older image
+is not certain to run against a newer schema. A restore also undoes any database
+change made since, including the local `admin`'s Main Org membership (added
+2027-01-01) that the sidecars need to hot-reload.
+
 The chart's dashboard and datasource sidecars synchronize their provisioning files
 before Grafana starts, then continue watching. Preserve their service account,
 discovery RBAC and startup ordering: absent provisioning files can cause upstream

@@ -5,4 +5,4 @@ manifests: true
 chart:
   repo: https://charts.bitnami.com/bitnami
   name: postgresql
-  version: 18.12.34
+  version: 19.0.0

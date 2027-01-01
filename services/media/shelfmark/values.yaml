@@ -4,7 +4,7 @@ controllers:
       main:
         image:
           repository: ghcr.io/calibrain/shelfmark
-          tag: v1.9.1@sha256:bc31784b4bd38f6fb70c1ce6f32bef152ae115663795983b1f264b860d3f9ef2
+          tag: v1.9.2@sha256:09692224dbcb2ad8226256ad7ed9f3731ac5dcc391394bf36beab66a52a195e0
         env:
           FLASK_PORT: "8084"
           INGEST_DIR: /books

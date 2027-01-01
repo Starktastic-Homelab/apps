@@ -158,7 +158,7 @@ volumePermissions:
   # repository restates the chart default so Renovate can see the pin.
   image:
     repository: bitnami/os-shell
-    tag: "latest@sha256:06d03726fd6f51b9dfa55ff595d239070285a78e3ab3d56744d06f09d81a8656"
+    tag: "latest@sha256:b986e0243928a68d8923975f4cbbdc8272bb9f4e242d8149fd6341f0f7fb42d3"
 
 metrics:
   enabled: true

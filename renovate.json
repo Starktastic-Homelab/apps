@@ -192,7 +192,22 @@
       "automerge": false
     }
   ],
+  "customDatasources": {
+    "grafana-plugins": {
+      "defaultRegistryUrlTemplate": "https://grafana.com/api/plugins/{{packageName}}/versions",
+      "transformTemplates": [
+        "{ 'releases': items[status = 'active'].{ 'version': version, 'releaseTimestamp': createdAt } }"
+      ]
+    }
+  },
   "customManagers": [
+    {
+      "description": "Grafana plugins that grafana.ini installs (`preinstall: <id>@<version>`). Looked up in the plugin catalog, not in GitHub tags: Grafana installs from the catalog, and a tag can exist before the catalog has it.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^services/operations/kube-prometheus-stack/values\\.yaml$/"],
+      "matchStrings": ["preinstall: (?<depName>[a-z0-9-]+)@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "datasourceTemplate": "custom.grafana-plugins"
+    },
     {
       "description": "Update default app-template in cluster-apps AppSet",
       "customType": "regex",

@@ -427,6 +427,11 @@ grafana:
         'Viewer'"
     unified_alerting.screenshots:
       capture: true
+    # Business Charts draws the globe and the ranked lists of the Traefik dashboard. Not the chart's `plugins:` list: that
+    # one installs before startup, and Grafana exits when the plugin is missing and grafana.com can't be reached.
+    # A failed download is only tried again at the next restart. Its panels run JavaScript: treat Grafana Editors as admins.
+    plugins:
+      preinstall: volkovlabs-echarts-panel@7.3.0
   persistence:
     enabled: true
     existingClaim: grafana-files
@@ -441,6 +446,7 @@ grafana:
       url: http://loki-gateway.monitoring
       jsonData:
         maxLines: 250
+        timeout: 60 # seconds; the Traefik dashboard over 30 days needs up to 22, and the default limit is 30
     - name: Tempo
       type: tempo
       uid: tempo

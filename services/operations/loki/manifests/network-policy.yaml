@@ -20,11 +20,6 @@ spec:
             matchLabels:
               app.kubernetes.io/name: alloy
               app.kubernetes.io/instance: alloy
-        # GeoMetrikks reads Traefik's access log through loki-gateway.
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: geometrikks
-              app.kubernetes.io/instance: geometrikks
         # The Grafana Loki datasource queries loki-gateway.
         - podSelector:
             matchLabels:

@@ -65,9 +65,11 @@ ports:
     transport:
       respondingTimeouts:
         # Traefik v3 cuts off a request whose body takes over 60s (its default) to arrive, which breaks large
-        # Immich uploads over slow mobile data (immich-app/immich discussion #8872). 600s is the value in
-        # Immich's reverse proxy guide. Applies to every public host; websec-int keeps the default.
-        readTimeout: 600s
+        # Immich uploads over slow mobile data (immich-app/immich discussion #8872). It is a total-time cap per
+        # request, not an idle one: 600s (Immich's reverse proxy guide) still cut slow phone uploads at 10 min,
+        # so 3600s. Traefik has no separate header timeout, so public hosts also wait up to 1 h for headers.
+        # Applies to every public host; websec-int keeps the default.
+        readTimeout: 3600s
     http:
       # Runs before each router's own middlewares; see manifests/templates/strip-authentik-headers.yaml.
       # The <namespace>-<name> id assumes kubernetesCRD safeNaming stays off (Traefik's default).

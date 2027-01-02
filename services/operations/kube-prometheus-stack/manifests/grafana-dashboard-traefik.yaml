@@ -36,18 +36,6 @@ data:
         "liveNow": false,
         "links": [
           {
-            "title": "GeoMetrikks",
-            "type": "link",
-            "icon": "external link",
-            "tooltip": "Live map, and banning an address",
-            "url": "https://geometrikks.internal.starktastic.net",
-            "tags": [],
-            "asDropdown": false,
-            "targetBlank": true,
-            "includeVars": false,
-            "keepTime": false
-          },
-          {
             "title": "CrowdSec",
             "type": "link",
             "icon": "dashboard",

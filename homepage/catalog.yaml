@@ -1646,13 +1646,6 @@ tiles:
   # No alert rule in Git covers these families, so nothing here is highlighted.
   # A "24h" count takes the Security tile's form: per pod, the counter or 0 while it has no series yet,
   # increased over a subquery. A plain increase() loses the first event of a series that did not exist before.
-  # Traffic map from Traefik's access log; bans go through CrowdSec. Admin only (internal host, OIDC Admins).
-  geometrikks:
-    name: GeoMetrikks
-    source: services/operations/geometrikks
-    monitorPath: /health
-    icon: sh-geometrikks.png
-    description: Traffic map & bans
   # Grafana: everything derives except app (the pod label is grafana).
   grafana:
     name: Grafana
@@ -2918,7 +2911,6 @@ pages:
           - name: Observe
             items:
               - grafana
-              - geometrikks
               - prometheus
               - telemetry
               - healthchecks

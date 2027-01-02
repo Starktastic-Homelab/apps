@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1100" height="740" viewBox="0 0 1100 740" role="img" aria-labelledby="t d">
   <title id="t">Signals: metrics, logs, traces and alerts</title>
-  <desc id="d">Metrics: Prometheus scrapes node-exporter, kube-state-metrics, Traefik, the blackbox exporter and every ServiceMonitor, PodMonitor and Probe in the cluster, plus node-exporter on the Proxmox host and the storage VM, and keeps 15 days. Logs: Alloy tails pod logs and cluster events and writes them to Loki, which keeps 30 days. Traces: Traefik sends OTLP traces to Alloy, which exports them to Tempo, which keeps 72 hours. Grafana reads all three stores and shows 14 dashboards kept in Git. Alerts: alert rules in Prometheus and critical Falco events reach Alertmanager, which sends them through the alertmanager-ntfy adapter to ntfy. Alertmanager also pings healthchecks.io with the Watchdog alert about every 2 minutes, and the Proxmox host's backup runs report there too. When a check goes down, healthchecks.io posts to ntfy and also emails, so the warning still arrives with the cluster down. Argo CD notifications post sync failures and degraded health straight to ntfy.</desc>
+  <desc id="d">Metrics: Prometheus scrapes node-exporter, kube-state-metrics, Traefik, the blackbox exporter and every ServiceMonitor, PodMonitor and Probe in the cluster, plus node-exporter on the Proxmox host and the storage VM, and keeps 15 days. Logs: Alloy tails pod logs and cluster events and writes them to Loki, which keeps 30 days. Traces: Traefik sends OTLP traces to Alloy, which exports them to Tempo, which keeps 72 hours. Grafana reads all three stores and shows 13 dashboards kept in Git. Alerts: alert rules in Prometheus and critical Falco events reach Alertmanager, which sends them through the alertmanager-ntfy adapter to ntfy. Alertmanager also pings healthchecks.io with the Watchdog alert about every 2 minutes, and the Proxmox host's backup runs report there too. When a check goes down, healthchecks.io posts to ntfy and also emails, so the warning still arrives with the cluster down. Argo CD notifications post sync failures and degraded health straight to ntfy.</desc>
   <defs>
     <radialGradient id="ga"><stop offset="0" stop-color="#3B82F6" stop-opacity=".55"/><stop offset="1" stop-color="#3B82F6" stop-opacity="0"/></radialGradient>
     <radialGradient id="gb"><stop offset="0" stop-color="#6366F1" stop-opacity=".45"/><stop offset="1" stop-color="#6366F1" stop-opacity="0"/></radialGradient>
@@ -163,7 +163,7 @@
   <rect class="tile" x="982" y="184" width="44" height="44" rx="13.2"/><use href="#i-grafana" x="990.8" y="192.8" width="26.4" height="26.4"/>
   <text class="t1" x="1004" y="256" font-size="16" font-weight="800" text-anchor="middle">Grafana</text>
   <g class="t2" font-size="12.5" text-anchor="middle">
-    <text x="1004" y="282">14 dashboards</text>
+    <text x="1004" y="282">13 dashboards</text>
     <text x="1004" y="299">kept in Git</text>
     <text x="1004" y="342">sign-in through</text>
     <text x="1004" y="359">Authentik</text>
